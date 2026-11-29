@@ -189,9 +189,10 @@
   }
 
   // ---- Archive / unarchive ----
-  async function setArchived(ctl, chat, want) {
+  // nextName: set this exact title instead (a rename saved in Claude's own Rename field).
+  async function setArchived(ctl, chat, want, nextName) {
     const name = ctl.nameOf(chat);
-    const next = want ? A.withSuffix(name) : A.cleanTitle(name);
+    const next = nextName ?? (want ? A.withSuffix(name) : A.cleanTitle(name));
     const previous = ctl.names.get(chat.id);
     ctl.remember(chat.id, next);
     setRowTitle(chat.id, next);
@@ -415,6 +416,8 @@
     else target.anchor.after(eye);
   }
 
+  let lastMenuChat = null; // chat of the last menu we added our item to
+
   // ---- Context menu item: a clone of "Rename" so spacing/fonts match exactly ----
   // Sidebar/card menus: our item goes before Delete, cloned from Rename. The chat-header menu
   // (arrow next to the title) has Claude's own Archive instead: ours takes its place, cloned
@@ -429,6 +432,7 @@
 
     const chat = forcedChat ?? menuChat();
     if (!chat) return;
+    lastMenuChat = chat;
     const archived = ctl.isArchived(chat);
 
     const item = sample.cloneNode(true);
@@ -504,6 +508,12 @@
     async start(ctl) {
       watchTooltips();
       trackSidebarHover();
+      A.watchNativeRename({
+        inputSel: 'input[aria-label="Rename"], [data-editing] input',
+        chatIdFor: () => lastMenuChat?.id ?? location.pathname.match(CHAT_HREF)?.[1],
+        realTitle: id => titleOverrides.get(id)?.name ?? null,
+        save: (id, title) => setArchived(ctl, chats().find(c => c.id === id) ?? { id, title, row: null }, null, title),
+      });
       syncNames(ctl);
       let last = Date.now();
       document.addEventListener('visibilitychange', () => {

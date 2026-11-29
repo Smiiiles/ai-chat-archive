@@ -274,13 +274,14 @@
   }
 
   // ---- Archive / unarchive ----
-  async function setArchived(ctl, chat, want) {
+  // nextName: set this exact title instead (a rename saved in DeepSeek's own Rename field).
+  async function setArchived(ctl, chat, want, nextName) {
     if (chat.title === '' && !ctl.entry(chat.id)) {
       console.warn('[AI Chat Archive] skipping archive on untitled DeepSeek chat');
       return;
     }
     const name = ctl.nameOf(chat);
-    const next = want ? A.withSuffix(name) : A.cleanTitle(name);
+    const next = nextName ?? (want ? A.withSuffix(name) : A.cleanTitle(name));
     const previous = ctl.names.get(chat.id);
     ctl.remember(chat.id, next);
     setRowTitle(chat.id, next);
@@ -509,8 +510,12 @@
     deleteItem.before(item);
   }
 
+  let lastMenuChat = null; // chat of the last menu we added our item to
+
   function injectMenuItem(menu, ctl) {
-    renderMenuItem(menu, ctl, resolveMenuChat(menu));
+    const chat = resolveMenuChat(menu);
+    if (chat) lastMenuChat = chat;
+    renderMenuItem(menu, ctl, chat);
   }
 
   // ---- Wire up ----
@@ -532,6 +537,12 @@
       CTL = ctl;
       watchTooltips();
       watchSelection(ctl);
+      A.watchNativeRename({
+        inputSel: 'input.ds-input__input[maxlength="1024"]',
+        chatIdFor: input => (input.closest('._2be88ba') ? currentChat()?.id : lastMenuChat?.id),
+        realTitle: id => titleOverrides.get(id)?.name ?? null,
+        save: (id, title) => setArchived(ctl, chats().find(c => c.id === id) ?? { id, title, row: null }, null, title),
+      });
       syncNames(ctl);
       let last = Date.now();
       document.addEventListener('visibilitychange', () => {

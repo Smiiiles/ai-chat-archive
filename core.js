@@ -163,6 +163,45 @@
     });
   }
 
+  // ---- The site's own Rename field ----
+  // After our own rename the site still has the old title cached: its Rename field opens with
+  // that stale title, and the site may skip saving a title it thinks is unchanged. So when the
+  // field opens, show the real title, and when the user saves it (Enter, or leaving the field),
+  // save it ourselves too. Escape cancels, like on the site.
+  function setNativeValue(input, value) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // opts: { inputSel, chatIdFor(input) -> id, realTitle(id) -> string|null, save(id, title) }
+  function watchNativeRename({ inputSel, chatIdFor, realTitle, save }) {
+    let editing = null;
+    const commit = () => {
+      const ed = editing;
+      editing = null;
+      if (!ed || ed.cancelled) return;
+      const title = ed.input.value.trim();
+      if (title && title !== (realTitle(ed.id) ?? ed.start).trim()) save(ed.id, title);
+    };
+    new MutationObserver(() => {
+      const input = document.querySelector(inputSel);
+      if (!input || editing?.input === input) return;
+      const id = chatIdFor(input);
+      if (!id) return;
+      const real = realTitle(id);
+      if (real && input.value.trim() !== real.trim()) setNativeValue(input, real);
+      editing = { id, input, start: input.value, cancelled: false };
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('keydown', e => {
+      if (!editing || e.target !== editing.input || e.isComposing) return;
+      if (e.key === 'Escape') editing.cancelled = true;
+      else if (e.key === 'Enter') commit();
+    }, true);
+    document.addEventListener('focusout', e => {
+      if (editing && e.target === editing.input) commit();
+    }, true);
+  }
+
   // ---- Controller ----
   // adapter: {
   //   storageKey, legacyKey?,
@@ -233,12 +272,18 @@
       this.render();
     }
 
-    // Latest known title: a recent local action or a server listing beats stale DOM text.
+    // Latest known title: our own recent action, else what the site's row shows, else the
+    // server listing. The row text is where a rename made with the site's own UI shows up, so
+    // the listing (fetched once per load) must not override it.
     entry(id) {
       const e = this.names.get(id);
       return e && e.until > Date.now() ? e : null;
     }
-    nameOf(chat) { return this.entry(chat.id)?.name ?? chat.title; }
+    nameOf(chat) {
+      const e = this.entry(chat.id);
+      if (e && e.until !== Infinity) return e.name;
+      return chat.title || e?.name || '';
+    }
     isArchived(chat) { return isArchivedTitle(this.nameOf(chat)); }
     remember(id, name, ttl = ACTION_TTL_MS) { this.names.set(id, { name, until: Date.now() + ttl }); }
     restore(id, previous) { previous ? this.names.set(id, previous) : this.names.delete(id); }
@@ -269,5 +314,6 @@
   globalThis.AIArchive = {
     SUFFIX, ACTION_TTL_MS, isArchivedTitle, cleanTitle, withSuffix,
     t, icon, eyeSvg, bindEye, scrub, waitFor, Controller, isUnarchiveLabel,
+    setNativeValue, watchNativeRename,
   };
 })();
