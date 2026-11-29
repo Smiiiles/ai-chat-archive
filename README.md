@@ -15,13 +15,18 @@ Written with Claude Opus 5.5 (Medium).
 
 ## Install
 
-The extension isn't in a web store. Load it unpacked in a Chromium-based browser (Chrome, Brave, Edge, Vivaldi):
+The extension isn't in a web store. It works in Chromium-based browsers (Chrome, Brave, Edge, Vivaldi), version 111 or newer. Firefox is not supported.
+
+1. Download [ai-chat-archive.zip](https://github.com/Smiiiles/ai-chat-archive/releases/latest/download/ai-chat-archive.zip) from the [latest release](https://github.com/Smiiiles/ai-chat-archive/releases/latest) and unzip it.
+2. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the unzipped `ai-chat-archive` folder.
+
+To update, replace the folder with the one from the new release and click the reload button on the extension's card.
+
+Or with git, then load the cloned folder the same way. To update, `git pull` and reload:
 
 ```bash
 git clone https://github.com/Smiiiles/ai-chat-archive
 ```
-
-Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the cloned folder. To update, `git pull` in the folder and click the reload button on the extension's card.
 
 ## Exporting chats
 
