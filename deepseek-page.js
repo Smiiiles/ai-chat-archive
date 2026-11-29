@@ -1,84 +1,32 @@
 // AI Chat Archive - deepseek-page.js
-// Runs in the page's own JS world (manifest "world": "MAIN") so requests carry
-// chat.deepseek.com's session. Talks to deepseek.js through window.postMessage (same origin only).
+// Runs in the page's own JS world (manifest "world": "MAIN") so it can use chat.deepseek.com's
+// login. Talks to deepseek.js through window.postMessage (same origin only).
 //
-// DeepSeek's own API calls are XHR, not fetch, so a fetch wrapper would capture nothing.
-// Hook XMLHttpRequest instead: remember the auth/client header set from the page's own
-// same-origin XHRs to /api/, in memory only, and replay it on our own same-origin fetches.
-// Cookies (including the AWS WAF token) ride along automatically on same-origin fetches.
+// DeepSeek's API has no cookie login: every call needs the login token the site keeps in its own
+// localStorage ("userToken"). It is read only when a list or rename request is made, sent only
+// to chat.deepseek.com, and never stored or sent anywhere else. Nothing else is read.
 (() => {
   'use strict';
   if (window.__aiaDeepseekBridge) return;
   window.__aiaDeepseekBridge = true;
 
-  // Only these header names. Never cookies, never localStorage, never the raw body.
-  const CAPTURE = /^(authorization|x-client-|x-device-id$|x-device-model$|x-request-id$)/i;
-  const captured = {};
-  let capturedAt = 0;
-
-  const isApiUrl = url => {
-    try {
-      const u = new URL(url, location.href);
-      return u.origin === location.origin && u.pathname.startsWith('/api/');
-    } catch { return false; }
-  };
-
-  // --- XHR hook (DeepSeek's own calls) ---
-  const XHR = window.XMLHttpRequest;
-  const nativeOpen = XHR.prototype.open;
-  const nativeSetHeader = XHR.prototype.setRequestHeader;
-
-  XHR.prototype.open = function (method, url) {
-    this.__aiaCapture = isApiUrl(url);
-    this.__aiaHeaders = {};
-    return nativeOpen.apply(this, arguments);
-  };
-
-  XHR.prototype.setRequestHeader = function (name, value) {
-    try {
-      if (this.__aiaCapture && CAPTURE.test(name)) {
-        this.__aiaHeaders[String(name).toLowerCase()] = String(value);
-      }
-    } catch { /* never let capturing break the page's own request */ }
-    return nativeSetHeader.apply(this, arguments);
-  };
-
-  const nativeSend = XHR.prototype.send;
-  XHR.prototype.send = function () {
-    if (this.__aiaCapture && this.__aiaHeaders && Object.keys(this.__aiaHeaders).length) {
-      Object.assign(captured, this.__aiaHeaders);
-      capturedAt = Date.now();
-    }
-    return nativeSend.apply(this, arguments);
-  };
-
-  // --- Fallback: also try fetch in case DeepSeek moves some calls over ---
+  // Keep the browser's own fetch from before the page loads, so the site's wrappers stay out of it.
   const nativeFetch = window.fetch;
-  window.fetch = function (input, init) {
-    try {
-      const req = input instanceof Request ? input : null;
-      if (isApiUrl(req ? req.url : String(input))) {
-        const h = new Headers(init?.headers ?? req?.headers);
-        const seen = {};
-        h.forEach((v, k) => { if (CAPTURE.test(k)) seen[k.toLowerCase()] = v; });
-        if (Object.keys(seen).length) { Object.assign(captured, seen); capturedAt = Date.now(); }
-      }
-    } catch { /* never let capturing break the page's own request */ }
-    return nativeFetch.apply(this, arguments);
-  };
 
-  // Never invent an Authorization header. Replay only what the page itself sent.
-  function apiHeaders(extra = {}) {
-    const headers = {};
-    for (const [k, v] of Object.entries(captured)) headers[k] = v;
-    return { ...headers, ...extra };
+  function token() {
+    try { return JSON.parse(localStorage.getItem('userToken') ?? 'null')?.value || null; }
+    catch { return null; }
   }
 
-  const hasAuth = () => !!captured.authorization;
+  function apiHeaders(extra = {}) {
+    const t = token();
+    return t ? { authorization: `Bearer ${t}`, ...extra } : { ...extra };
+  }
+
+  const hasAuth = () => !!token();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  // The page may not have sent its first API call yet on a cold load. Wait briefly for the
-  // auth headers before the first rename, once per page load.
+  // Right after signing in the token may not be stored yet. Wait briefly, once per page load.
   let waitedForAuth = false;
   async function waitForAuth(ms = 4000) {
     if (waitedForAuth) return;
@@ -90,11 +38,7 @@
   const listUrl = () => `${API_BASE}/chat_session/fetch_page?lte_cursor.pinned=false`;
 
   async function apiFetch(path, init = {}) {
-    const res = await nativeFetch(path, {
-      credentials: 'include',
-      ...init,
-      headers: apiHeaders(init.headers),
-    });
+    const res = await nativeFetch.call(window, path, { ...init, headers: apiHeaders(init.headers) });
     let body = null;
     try { body = await res.json(); } catch { /* non-JSON */ }
     return { res, body };
@@ -152,7 +96,7 @@
   // Read the title back via the listing; on mismatch, retry up to 3 times total.
   async function renameChat(chatId, title) {
     await waitForAuth();
-    let failure = 'rename never sent (no auth headers captured)';
+    let failure = 'rename failed (not signed in?)';
     for (let attempt = 0; attempt < 3; attempt++) {
       const { res, body } = await apiFetch(`${API_BASE}/chat_session/update_title`, {
         method: 'POST',
@@ -197,9 +141,4 @@
     }
   });
 
-  // Expose capture age for debugging (never the values).
-  Object.defineProperty(window, '__aiaDeepseekDebug', {
-    get: () => ({ auth: hasAuth(), headers: Object.keys(captured), ageMs: capturedAt ? Date.now() - capturedAt : null }),
-    configurable: true,
-  });
 })();

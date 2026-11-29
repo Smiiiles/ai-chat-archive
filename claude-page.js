@@ -6,75 +6,31 @@
   if (window.__aiaClaudeBridge) return;
   window.__aiaClaudeBridge = true;
 
-  // Claude's own client sends anthropic-* identification headers with every API call and the
-  // API can reject calls without them. Learn their current values from the page's own
-  // same-origin requests (only these header names, never cookies or tokens) and reuse them.
-  const CAPTURE = /^(anthropic-|x-activity-session-id$)/i;
-  const captured = {};
-  // Session calls (/v1/code/sessions) are a separate API; keep their headers apart.
-  const CAPTURE_V1 = /^(anthropic-|x-(?!api-key$))/i;
-  const capturedV1 = {};
+  // Plain same-origin requests: the browser attaches the user's own session cookies.
+  // Nothing is read from cookies, storage or the page's other requests.
+  // /v1/ (sessions) only needs the public API version header.
+  const V1_HEADERS = { 'anthropic-version': '2023-06-01' };
+  const JSON_HEADERS = { 'Content-Type': 'application/json' };
+  // Keep the browser's own fetch from before the page loads, so the site's wrappers stay out of it.
   const nativeFetch = window.fetch;
-  window.fetch = function (input, init) {
-    try {
-      const req = input instanceof Request ? input : null;
-      const url = new URL(req ? req.url : String(input), location.href);
-      if (url.origin === location.origin && url.pathname.startsWith('/api/')) {
-        new Headers(init?.headers ?? req?.headers).forEach((v, k) => {
-          if (CAPTURE.test(k)) captured[k.toLowerCase()] = v;
-        });
-      } else if (url.origin === location.origin && url.pathname.startsWith('/v1/')) {
-        new Headers(init?.headers ?? req?.headers).forEach((v, k) => {
-          if (CAPTURE_V1.test(k)) capturedV1[k.toLowerCase()] = v;
-        });
-      }
-    } catch { /* never let capturing break the page's own request */ }
-    return nativeFetch.apply(this, arguments);
-  };
-
-  function apiHeaders(extra = {}) {
-    const cookie = n => document.cookie.match(new RegExp(`(?:^|;\\s*)${n}=([^;]+)`))?.[1];
-    const base = { 'anthropic-client-platform': 'web_claude_ai', 'anthropic-client-version': '1.0.0' };
-    const device = cookie('anthropic-device-id');
-    if (device) base['anthropic-device-id'] = decodeURIComponent(device);
-    // Unverified fallback: Claude's analytics cookie normally mirrors the anonymous-id header.
-    const anon = cookie('ajs_anonymous_id');
-    if (anon) base['anthropic-anonymous-id'] = decodeURIComponent(anon).replace(/^"|"$/g, '');
-    const session = cookie('activitySessionId');
-    if (session) base['x-activity-session-id'] = decodeURIComponent(session);
-    return { ...base, ...captured, ...extra };
-  }
+  const api = (url, init) => nativeFetch.call(window, url, init);
 
   const PAGE_SIZE = 100;
   let orgIds = null;     // every organization this login can see, chat-capable ones first
   let activeOrg = null;  // the one that last answered a request successfully
 
-  // The lastActiveOrg cookie is not always readable (or present right after signing in),
-  // and /api/organizations can list non-chat orgs first, so never trust a single guess.
-  let orgKey = null;     // lastActiveOrg cookie the cached org list was built for
+  // /api/organizations can list non-chat orgs first, so never trust a single guess.
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function candidateOrgs() {
-    // Switched accounts without a page reload: the cached org list belongs to the old login.
-    const key = document.cookie.match(/(?:^|;\s*)lastActiveOrg=([^;]+)/)?.[1] ?? '';
-    if (orgKey !== null && key !== orgKey) { orgIds = null; activeOrg = null; }
-    orgKey = key;
     if (!orgIds) {
-      const ids = [];
-      const cookie = document.cookie.match(/(?:^|;\s*)lastActiveOrg=([^;]+)/)?.[1];
-      if (cookie) ids.push(decodeURIComponent(cookie));
-      try {
-        const res = await nativeFetch('/api/organizations', { credentials: 'include', headers: apiHeaders() });
-        if (!res.ok) throw new Error(`organizations ${res.status}`);
-        const data = await res.json();
-        const orgs = (Array.isArray(data) ? data : [data]).filter(o => o?.uuid);
-        const chatCapable = o => (o.capabilities ?? []).includes('chat');
-        orgs.sort((a, b) => chatCapable(b) - chatCapable(a));
-        ids.push(...orgs.map(o => o.uuid));
-      } catch (err) {
-        if (!ids.length) throw err;
-      }
-      orgIds = [...new Set(ids)];
+      const res = await api('/api/organizations');
+      if (!res.ok) throw new Error(`organizations ${res.status}`);
+      const data = await res.json();
+      const orgs = (Array.isArray(data) ? data : [data]).filter(o => o?.uuid);
+      const chatCapable = o => (o.capabilities ?? []).includes('chat');
+      orgs.sort((a, b) => chatCapable(b) - chatCapable(a));
+      orgIds = [...new Set(orgs.map(o => o.uuid))];
       if (!orgIds.length) throw new Error('no organization');
     }
     return activeOrg ? [activeOrg, ...orgIds.filter(o => o !== activeOrg)] : orgIds;
@@ -83,10 +39,7 @@
   async function listOrg(org) {
     const names = {};
     for (let offset = 0; offset < 10000;) {
-      const res = await nativeFetch(
-        `/api/organizations/${org}/chat_conversations?limit=${PAGE_SIZE}&offset=${offset}`,
-        { credentials: 'include', headers: apiHeaders() }
-      );
+      const res = await api(`/api/organizations/${org}/chat_conversations?limit=${PAGE_SIZE}&offset=${offset}`);
       if (!res.ok) throw new Error(`list ${res.status}`);
       const data = await res.json();
       const chats = Array.isArray(data) ? data : (data.conversations ?? data.chats ?? []);
@@ -112,26 +65,16 @@
       } catch (err) { lastErr = err; }
     }
     if (empty) return empty;
+    // Every org failed: the cached list may be from another login (account switch without reload).
+    orgIds = null; activeOrg = null;
     throw lastErr ?? new Error('no organization');
-  }
-
-  // On a fresh login the page may not have sent its own API calls yet, so the captured
-  // anthropic-* headers are missing and the server accepts the rename (202) but ignores it.
-  // Wait briefly for them, once per page load.
-  let waitedForHeaders = false;
-  async function waitForHeaders(ms = 3000) {
-    if (waitedForHeaders) return;
-    const ready = () => captured['anthropic-anonymous-id'] || captured['anthropic-client-sha'] || Object.keys(captured).length >= 4;
-    for (let t = 0; t < ms && !ready(); t += 200) await sleep(200);
-    waitedForHeaders = true;
   }
 
   // The server answers a rename with 202 even when it dropped it, so never trust the status:
   // read the name back.
   async function currentName(org, chatId) {
     try {
-      const res = await nativeFetch(`/api/organizations/${org}/chat_conversations/${encodeURIComponent(chatId)}`,
-        { credentials: 'include', headers: apiHeaders() });
+      const res = await api(`/api/organizations/${org}/chat_conversations/${encodeURIComponent(chatId)}`);
       if (res.ok) {
         const d = await res.json();
         if (typeof d?.name === 'string') return d.name;
@@ -145,7 +88,6 @@
   }
 
   async function renameChat(chatId, name) {
-    await waitForHeaders();
     let failure = 'no organization';
     for (let pass = 0; pass < 2; pass++) {
       let rejectedEverywhere = true;
@@ -153,12 +95,7 @@
         const url = `/api/organizations/${org}/chat_conversations/${encodeURIComponent(chatId)}`;
         for (let attempt = 0; attempt < 3; attempt++) {
           const method = attempt === 1 ? 'PATCH' : 'PUT';
-          const res = await nativeFetch(url, {
-            method,
-            credentials: 'include',
-            headers: apiHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ name }),
-          });
+          const res = await api(url, { method, headers: JSON_HEADERS, body: JSON.stringify({ name }) });
           if (!res.ok) {
             const detail = (await res.text().catch(() => '')).slice(0, 200);
             failure = `rename failed (${method} ${res.status}) org ${org.slice(0, 8)}: ${detail}`;
@@ -171,8 +108,7 @@
           await sleep(attempt === 0 ? 1200 : 2000);
           const now = await currentName(org, chatId);
           if (now === null || now.trim() === name.trim()) { activeOrg = org; return res.status; }
-          failure = `server accepted rename (${method} ${res.status}) but name is still "${now}"; ` +
-            `headers seen: ${Object.keys(captured).join(',') || 'none captured'}`;
+          failure = `server accepted rename (${method} ${res.status}) but name is still "${now}"`;
         }
       }
       // Every org said 403/404: the cached org list is probably from another account.
@@ -182,22 +118,20 @@
     throw new Error(failure);
   }
 
-  // Scheduled tasks are sessions: Claude's own Rename sends PUT /v1/code/sessions/{id} {title},
-  // then tells the running session through its event stream. Do the same.
+  // Sessions (Claude Code and Cowork tasks): Claude's own Rename sends PUT /v1/code/sessions/{id}
+  // {title}, then a rename_session control event so the running session knows. Do the same.
+  const sessionTitle = d => d?.response_shape?.title ?? d?.title ?? d?.session?.title;
+
   async function renameSession(id, title) {
-    await waitForHeaders();
     const url = `/v1/code/sessions/${encodeURIComponent(id)}`;
-    const headers = () => ({ ...apiHeaders(), ...capturedV1, 'Content-Type': 'application/json' });
-    const res = await nativeFetch(url, {
-      method: 'PUT', credentials: 'include', headers: headers(), body: JSON.stringify({ title }),
-    });
+    const headers = { ...V1_HEADERS, ...JSON_HEADERS };
+    const res = await api(url, { method: 'PUT', headers, body: JSON.stringify({ title }) });
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 200);
-      throw new Error(`session rename failed (PUT ${res.status}): ${detail}; ` +
-        `v1 headers seen: ${Object.keys(capturedV1).join(',') || 'none captured'}`);
+      throw new Error(`session rename failed (PUT ${res.status}): ${detail}`);
     }
-    nativeFetch(`${url}/events`, {
-      method: 'POST', credentials: 'include', headers: headers(),
+    api(`${url}/events`, {
+      method: 'POST', headers,
       body: JSON.stringify({ events: [{
         payload: {
           type: 'control_request',
@@ -208,15 +142,13 @@
       }] }),
     }).catch(() => {});
     await sleep(1200);
+    let now;
     try {
-      const check = await nativeFetch(url, { credentials: 'include', headers: headers() });
-      const d = check.ok ? await check.json() : null;
-      const now = d?.title ?? d?.session?.title;
-      if (typeof now === 'string' && now.trim() !== title.trim()) {
-        throw new Error(`server accepted session rename (PUT ${res.status}) but title is still "${now}"`);
-      }
-    } catch (err) {
-      if (err.message.startsWith('server accepted')) throw err;
+      const check = await api(url, { headers: V1_HEADERS });
+      now = sessionTitle(check.ok ? await check.json() : null);
+    } catch { /* unverifiable */ }
+    if (typeof now === 'string' && now.trim() !== title.trim()) {
+      throw new Error(`server accepted session rename (PUT ${res.status}) but title is still "${now}"`);
     }
     return res.status;
   }
