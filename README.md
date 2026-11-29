@@ -4,7 +4,7 @@ A browser extension that adds archiving to Claude, Gemini and DeepSeek. Archived
 
 Because the archive state is part of the chat title, it lives on the site's own servers and follows your account to every device and browser, even ones without the extension.
 
-Written with Claude (Anthropic).
+Written with Claude Opus 5.5 (Medium).
 
 ## Features
 
