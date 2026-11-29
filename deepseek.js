@@ -333,7 +333,15 @@
     return !!p && (p.getAttribute('d') ?? '').startsWith(SEARCH_ICON);
   }
 
+  // Multi-select mode removes DeepSeek's search button (after a fade-out). Keep the eye in the
+  // header group it was placed in, next to the toggle, instead of losing it.
+  let eyeGroup = null;
+
   function findOpenToggle() {
+    if (eyeGroup?.isConnected && document.querySelector(SEL_ROW_SEL)) {
+      const t = [...eyeGroup.children].find(c => !isOurs(c) && isToggle(c));
+      if (t) return t;
+    }
     for (const el of document.querySelectorAll('div[role="button"]')) {
       if (isOurs(el) || !isToggle(el)) continue;
       const group = el.parentElement;
@@ -372,6 +380,29 @@
     if (eye && eye.parentElement === anchor.parentElement && eye.nextElementSibling === anchor) return;
     eye?.remove();
     anchor.before(buildEye(toggle, ctl));
+    eyeGroup = toggle.parentElement;
+    watchEyeSlide(eyeGroup);
+  }
+
+  // When DeepSeek adds or removes the search button next to the eye, the eye would jump.
+  // Measure it on every change to the group and slide it from where it was (FLIP), before paint.
+  function watchEyeSlide(group) {
+    if (group.dataset.aaSlide) return;
+    group.dataset.aaSlide = '1';
+    const left = () => {
+      const eye = document.getElementById('aa-eye-deepseek');
+      return eye?.parentElement === group ? eye.getBoundingClientRect().left : null;
+    };
+    let last = left();
+    new MutationObserver(() => {
+      const now = left();
+      const eye = document.getElementById('aa-eye-deepseek');
+      if (eye && last !== null && now !== null && Math.abs(now - last) > 1) {
+        eye.animate([{ transform: `translateX(${last - now}px)` }, { transform: 'translateX(0)' }],
+          { duration: 200, easing: 'ease-out' });
+      }
+      last = now;
+    }).observe(group, { childList: true });
   }
 
   // ---- Multi-select: Archive/Unarchive in the bottom action bar, between Pin and Delete ----
