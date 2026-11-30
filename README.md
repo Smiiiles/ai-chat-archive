@@ -92,7 +92,7 @@ Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING
 
 ## Support
 
-AI Chat Archive is free and independently maintained. If it's useful to you, starring the repo helps.
+AI Chat Archive is free and independently maintained. If it's useful to you, starring the repo or buying me a coffee on [Ko-fi](https://ko-fi.com/smiiles) helps keep it going.
 
 Questions, bugs or feature requests: open an [issue](https://github.com/Smiiiles/ai-chat-archive/issues), or email [smiles.foil072@passinbox.com](mailto:smiles.foil072@passinbox.com).
 
