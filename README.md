@@ -1,49 +1,103 @@
-# AI Chat Archive
+<p align="center">
+  <img src="icons/icon128.png" width="96" alt="AI Chat Archive icon">
+</p>
 
-A browser extension that adds archiving to Claude, Gemini and DeepSeek. Archived chats get a " ^archived" suffix in their title and are hidden from the sidebar, without deleting them. A toggle in the sidebar shows them again.
+<h1 align="center">AI Chat Archive</h1>
 
-Because the archive state is part of the chat title, it lives on the site's own servers and follows your account to every device and browser, even ones without the extension.
+<p align="center">
+  <a href="https://github.com/Smiiiles/ai-chat-archive/releases/latest"><img src="https://img.shields.io/github/v/release/Smiiiles/ai-chat-archive" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Smiiiles/ai-chat-archive" alt="License: MIT"></a>
+</p>
 
-Written with Claude Opus 5.5 (Medium).
+A free browser extension for Chrome, Edge, Firefox and other Chromium browsers that adds archiving to Claude, Gemini and DeepSeek. Archived chats get " ^archived" at the end of their title and disappear from the sidebar, without being deleted. One click in the sidebar shows them again. Everything happens in your browser, between you and the chat site.
 
-## Features
+<p align="center">
+  <img src="store/2-claude-show-archived.png" width="49%" alt="Claude sidebar with archived chats shown greyed out">
+  <img src="store/4-deepseek-bulk.png" width="49%" alt="Archiving several DeepSeek chats at once">
+</p>
 
-- Archive and unarchive from the chat's own menu, on claude.ai, gemini.google.com and chat.deepseek.com.
-- Show or hide archived chats with one click in the sidebar.
-- Labels follow the site's language (English, Swedish, Danish, Norwegian, Finnish, German, French, Spanish and more).
-- No account, no server, no tracking. See `PRIVACY.md`.
+## Why this exists
 
-## Install
+Chat sidebars only grow. On Claude, Gemini and DeepSeek the usual choices are to delete old chats or to keep scrolling past them. Archiving puts a chat out of the way while keeping it one click away.
 
-From a store:
+The archive state is stored in the chat title itself, on the site's own servers. That means it follows your account to every computer and browser where you are signed in, with no sync service and no account of its own. On a phone, or in a browser without the extension, archived chats simply show " ^archived" at the end of the title.
 
-- Microsoft Edge: [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca)
-- Firefox 140 or newer, Firefox for Android 142 or newer: [Firefox Add-ons](https://addons.mozilla.org/firefox/search/?q=AI%20Chat%20Archive)
-- Chrome Web Store: coming soon
+## What it does
 
-By hand, in Chromium-based browsers (Chrome, Brave, Edge, Vivaldi), version 111 or newer:
+- **Archive from the chat's own menu:** an Archive item next to Rename and Delete in the sidebar menu, on claude.ai, gemini.google.com and chat.deepseek.com.
+- **Show or hide archived chats:** an eye button at the top of the sidebar. Shown archived chats are greyed out so you can tell them apart.
+- **Unarchive:** removes the suffix and puts the chat back in the normal list.
+- **Bulk archive on DeepSeek:** archive or unarchive several chats at once from DeepSeek's multi-select bar.
+- **Claude Code and Cowork sessions:** sessions in Claude's sidebar can be archived too.
+- **Works with the site's own Rename:** renaming a chat by hand keeps working, and adding or removing " ^archived" yourself archives or unarchives it.
+- **23 languages:** menu labels follow the site's language: English, Swedish, Danish, Norwegian, Finnish, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Czech, Russian, Ukrainian, Turkish, Japanese, Korean, Chinese (Simplified and Traditional), Arabic, Hindi and Indonesian.
+
+## Installing it
+
+### From a store
+
+- **Firefox** 140 or newer: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ai-chat-archive/)
+- **Microsoft Edge:** [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca)
+- **Chrome, Brave, Vivaldi and other Chromium browsers:** Chrome Web Store, coming soon
+
+### From the latest release
+
+For Chromium browsers (Chrome, Brave, Edge, Vivaldi) version 111 or newer:
 
 1. Download [ai-chat-archive.zip](https://github.com/Smiiiles/ai-chat-archive/releases/latest/download/ai-chat-archive.zip) from the [latest release](https://github.com/Smiiiles/ai-chat-archive/releases/latest) and unzip it.
-2. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the unzipped `ai-chat-archive` folder.
+2. Open `chrome://extensions`, turn on Developer mode, click Load unpacked and pick the unzipped folder.
 
 To update, replace the folder with the one from the new release and click the reload button on the extension's card.
 
-Or with git, then load the cloned folder the same way. To update, `git pull` and reload:
+### From source
 
 ```bash
 git clone https://github.com/Smiiiles/ai-chat-archive
 ```
 
-## Exporting chats
+Load the cloned folder the same way. In Firefox, open `about:debugging#/runtime/this-firefox`, click Load Temporary Add-on and pick `manifest.json`. Firefox removes temporary add-ons when it closes. To update, `git pull` and reload the extension.
 
-This extension only archives. For exporting chats to Markdown, PDF, JSON and more, [AI Exporter](https://github.com/GrantTotinov/AIExporter) by Grant Totinov works well next to it.
+There is no build step: the files in the repo are the extension.
+
+## Using it
+
+1. Open claude.ai, gemini.google.com or chat.deepseek.com and sign in.
+2. Open a chat's menu in the sidebar and pick Archive. The chat disappears from the list.
+3. Click the eye button at the top of the sidebar to show archived chats. Click it again to hide them.
+4. To bring a chat back, open its menu and pick Unarchive.
+
+## Privacy
+
+No account, no analytics, no tracking, no remote code. The extension only runs on the three chat sites and only talks to the site you are on, with your normal login, to read your chat list and rename a chat. It stores one setting per site: whether archived chats are shown. The details, site by site, are in [PRIVACY.md](PRIVACY.md).
 
 ## How it works
 
-- `core.js` has the shared logic: the suffix, the sidebar toggle and the labels.
-- `claude.js`, `gemini.js` and `deepseek.js` adapt it to each site's sidebar and menus, and rename chats through the site's own interface or API.
-- `claude-page.js` and `deepseek-page.js` run in the page itself, so renames go out with the site's own session. They only talk to the extension through `window.postMessage` on the same origin.
+- `core.js` has the shared logic: the suffix, the eye button, the labels and the handling of the site's own Rename field.
+- `claude.js`, `gemini.js` and `deepseek.js` adapt it to each site's sidebar and menus.
+- `claude-page.js` and `deepseek-page.js` run in the page itself, so renames are plain same-origin requests to the site's own API. They talk to the extension only through `window.postMessage` on the same origin.
+- On Gemini the extension uses Gemini's own Rename dialog and makes no requests of its own.
+
+## Exporting chats
+
+This extension only archives. For exporting chats to PDF, Word, Markdown and more, [AI Exporter](https://github.com/GrantTotinov/AIExporter) by Grant Totinov works well next to it.
+
+## A few notes
+
+- This is a side project, maintained when time allows. Bug reports and pull requests are welcome. If something breaks, say which site and browser, and include the browser console log (the lines starting with `[AI Chat Archive]`). That helps a lot when trying to reproduce it.
+- The sites change their layout now and then. When one does, the archive button or the eye can go missing until the extension is updated.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get started. Everyone taking part in the project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Support
+
+AI Chat Archive is free and independently maintained. If it's useful to you, starring the repo helps.
+
+Questions, bugs or feature requests: open an [issue](https://github.com/Smiiiles/ai-chat-archive/issues), or email [smiles.foil072@passinbox.com](mailto:smiles.foil072@passinbox.com).
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see [LICENSE](LICENSE).
+
+Written with Claude Opus 5.5 (Medium).
