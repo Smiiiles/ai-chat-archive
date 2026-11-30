@@ -5,8 +5,16 @@
 <h1 align="center">AI Chat Archive</h1>
 
 <p align="center">
+  <a href="https://addons.mozilla.org/firefox/addon/ai-chat-archive/"><img src="https://img.shields.io/amo/v/ai-chat-archive?logo=firefoxbrowser&logoColor=white&label=Firefox%20Add-ons" alt="Firefox Add-ons version"></a>
+  <a href="https://addons.mozilla.org/firefox/addon/ai-chat-archive/"><img src="https://img.shields.io/amo/users/ai-chat-archive?logo=firefoxbrowser&logoColor=white&label=Firefox%20users" alt="Firefox users"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fmmajampkdkdbkijijfgbgofocomgooca&logo=microsoftedge&logoColor=white&color=0078D7&query=%24.version&label=Edge%20Add-ons" alt="Edge Add-ons version"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fmmajampkdkdbkijijfgbgofocomgooca&logo=microsoftedge&logoColor=white&color=0078D7&query=%24.activeInstallCount&label=Edge%20users" alt="Edge users"></a>
+  <br>
   <a href="https://github.com/Smiiiles/ai-chat-archive/releases/latest"><img src="https://img.shields.io/github/v/release/Smiiiles/ai-chat-archive" alt="Latest release"></a>
+  <a href="https://github.com/Smiiiles/ai-chat-archive/stargazers"><img src="https://img.shields.io/github/stars/Smiiiles/ai-chat-archive" alt="GitHub stars"></a>
+  <a href="https://github.com/Smiiiles/ai-chat-archive/commits/main"><img src="https://img.shields.io/github/last-commit/Smiiiles/ai-chat-archive" alt="Last commit"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Smiiiles/ai-chat-archive" alt="License: MIT"></a>
+  <a href="https://ko-fi.com/smiiles"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
 A free browser extension for Chrome, Edge, Firefox and other Chromium browsers that adds archiving to Claude, Gemini and DeepSeek. Archived chats get " ^archived" at the end of their title and disappear from the sidebar, without being deleted. One click in the sidebar shows them again. Everything happens in your browser, between you and the chat site.
