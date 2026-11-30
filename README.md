@@ -15,7 +15,13 @@ Written with Claude Opus 5.5 (Medium).
 
 ## Install
 
-The extension isn't in a web store. It works in Chromium-based browsers (Chrome, Brave, Edge, Vivaldi), version 111 or newer. Firefox is not supported.
+From a store:
+
+- Microsoft Edge: [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca)
+- Firefox 140 or newer, Firefox for Android 142 or newer: [Firefox Add-ons](https://addons.mozilla.org/firefox/search/?q=AI%20Chat%20Archive)
+- Chrome Web Store: coming soon
+
+By hand, in Chromium-based browsers (Chrome, Brave, Edge, Vivaldi), version 111 or newer:
 
 1. Download [ai-chat-archive.zip](https://github.com/Smiiiles/ai-chat-archive/releases/latest/download/ai-chat-archive.zip) from the [latest release](https://github.com/Smiiiles/ai-chat-archive/releases/latest) and unzip it.
 2. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the unzipped `ai-chat-archive` folder.
