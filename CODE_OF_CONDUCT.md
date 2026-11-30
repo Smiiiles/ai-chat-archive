@@ -6,4 +6,4 @@ Not okay here: harassment, insults, personal attacks, discriminatory jokes or la
 
 The maintainer may edit or remove comments, issues and pull requests that break these rules, and may block people who keep breaking them.
 
-To report a problem, email smiles.foil072@passinbox.com.
+To report a problem, email smiles.foil072@passinbox.com privately rather than opening a public issue. Reports are kept confidential.
