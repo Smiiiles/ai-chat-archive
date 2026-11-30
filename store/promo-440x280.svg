@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280">
+  <rect width="440" height="280" fill="#1F1F1F"/>
+  <g transform="translate(36,76)">
+    <g fill="none" stroke="#D77554" stroke-width="6" stroke-linejoin="round">
+      <rect x="7" y="16" width="114" height="20" rx="4" stroke-dasharray="10 7"/>
+      <rect x="12" y="42" width="104" height="76" rx="8" stroke-dasharray="10 7"/>
+      <path d="M47 92 Q64 104 81 92" stroke-linecap="round"/>
+    </g>
+    <g fill="#D77554"><circle cx="46" cy="72" r="5"/><circle cx="81" cy="72" r="5"/></g>
+  </g>
+  <g font-family="Inter, Noto Sans, DejaVu Sans, sans-serif" fill="#F2F2F2">
+    <text x="188" y="128" font-size="30" font-weight="700">AI Chat</text>
+    <text x="188" y="164" font-size="30" font-weight="700">Archive</text>
+    <text x="188" y="196" font-size="14" fill="#B5B5B5">Claude · Gemini · DeepSeek</text>
+  </g>
+</svg>
