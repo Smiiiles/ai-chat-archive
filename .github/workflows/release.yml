@@ -68,7 +68,7 @@ jobs:
 
       - name: Chrome Web Store
         if: env.CHROME_REFRESH_TOKEN != ''
-        uses: wdzeng/chrome-extension@v1
+        uses: wdzeng/chrome-extension@v2
         with:
           extension-id: ${{ env.CHROME_EXTENSION_ID }}
           zip-path: dist/ai-chat-archive.zip
