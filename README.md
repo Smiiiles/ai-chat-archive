@@ -89,9 +89,9 @@ No account, no analytics, no tracking, no remote code. The extension only runs o
 
 This extension only archives. For exporting chats to PDF, Word, Markdown and more, [AI Exporter](https://github.com/GrantTotinov/AIExporter) by Grant Totinov works well next to it.
 
-## A few notes
+## Notes
 
-- This is a side project, maintained when time allows. Bug reports and pull requests are welcome. If something breaks, say which site and browser, and include the browser console log (the lines starting with `[AI Chat Archive]`). That helps a lot when trying to reproduce it.
+- Built for my own setup and fixed when I have time. Issues and pull requests are welcome. If something breaks, say which site and browser, and include the browser console log (the lines starting with `[AI Chat Archive]`). That helps a lot when trying to reproduce it.
 - The sites change their layout now and then. When one does, the archive button or the eye can go missing until the extension is updated.
 
 ## Contributing
