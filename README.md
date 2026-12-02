@@ -5,6 +5,8 @@
 <h1 align="center">AI Chat Archive</h1>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/ai-chat-archive/gponhjigfaonjejhcnbnpnikmenlngcf"><img src="https://img.shields.io/chrome-web-store/v/gponhjigfaonjejhcnbnpnikmenlngcf?logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store" alt="Chrome Web Store version"></a>
+  <a href="https://chromewebstore.google.com/detail/ai-chat-archive/gponhjigfaonjejhcnbnpnikmenlngcf"><img src="https://img.shields.io/chrome-web-store/users/gponhjigfaonjejhcnbnpnikmenlngcf?logo=googlechrome&logoColor=white&label=Chrome%20users" alt="Chrome users"></a>
   <a href="https://addons.mozilla.org/firefox/addon/ai-chat-archive/"><img src="https://img.shields.io/amo/v/ai-chat-archive?logo=firefoxbrowser&logoColor=white&label=Firefox%20Add-ons" alt="Firefox Add-ons version"></a>
   <a href="https://addons.mozilla.org/firefox/addon/ai-chat-archive/"><img src="https://img.shields.io/amo/users/ai-chat-archive?logo=firefoxbrowser&logoColor=white&label=Firefox%20users" alt="Firefox users"></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fmmajampkdkdbkijijfgbgofocomgooca&logo=microsoftedge&logoColor=white&color=0078D7&query=%24.version&label=Edge%20Add-ons" alt="Edge Add-ons version"></a>
@@ -46,7 +48,7 @@ The archive state is stored in the chat title itself, on the site's own servers.
 
 - **Firefox** 140 or newer: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ai-chat-archive/)
 - **Microsoft Edge:** [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ai-chat-archive/mmajampkdkdbkijijfgbgofocomgooca)
-- **Chrome, Brave, Vivaldi and other Chromium browsers:** Chrome Web Store, coming soon
+- **Chrome, Brave, Vivaldi and other Chromium browsers:** [Chrome Web Store](https://chromewebstore.google.com/detail/ai-chat-archive/gponhjigfaonjejhcnbnpnikmenlngcf)
 
 ### From the latest release
 
