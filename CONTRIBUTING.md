@@ -15,33 +15,26 @@ Leave out chat titles or content you don't want public.
 ## Making a change
 
 1. Fork the repo and branch off `main`.
-2. Load the folder as an unpacked extension (see Installing it in the README). There is no build step.
-3. Make your change in the existing code style. Look at the surrounding code first so it fits in. After editing, reload the extension and the site tab.
-4. Test on every site your change touches, in at least one Chromium browser and in Firefox.
-5. Run the linter:
+2. Load the folder as an unpacked extension (see Installing it in the README). There is no build step. After editing, reload the extension and the chat tab.
+3. Test on every site your change touches, in at least one Chromium browser and in Firefox.
+4. Run the same lint as CI:
 
-   ```bash
+   ~~~
    npx --yes web-ext lint --ignore-files ".git/**" "store/**"
-   ```
+   ~~~
 
-6. Open a pull request that says what changed and how you tested it.
+5. Open a pull request that says what changed and how you tested it.
 
-Keep changes small and focused. The extension should only ever talk to the chat site the user is on.
+Open an issue first for bigger changes or new features, so we can agree on the approach before you spend time on it.
 
-For larger changes or new features, open an issue first, so the idea and approach can be discussed before you spend time on it.
+## Be careful with
 
-## Review
+The extension runs on people's logged-in chat accounts, so these get a close look:
 
-Every pull request is reviewed before merging. Changes get extra attention when they touch:
+- anything that reads logins, cookies or tokens, or sends a request anywhere other than the chat site you're on
+- new permissions or sites in `manifest.json`. The stores review them again and users have to accept them
 
-- logins, cookies or tokens
-- network requests, which must only ever go to the chat site the user is on
-- extension permissions or the sites the extension runs on
-- the messages between the page scripts and the content scripts
-- what the extension stores
-- anything else that affects privacy or security
-
-If your change touches any of these, say so in the pull request and explain why it's needed. Code must ship inside the extension: no scripts loaded from other servers, no `eval()` or `new Function()`. The stores reject both.
+Say in the pull request if your change touches any of these, and why. All code has to ship inside the extension: no scripts loaded from other servers, no `eval()` or `new Function()`. The stores reject both.
 
 ## License
 
