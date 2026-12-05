@@ -154,6 +154,14 @@
       setArchived(ctl, chat, !archived, panel);
     });
     del.before(item);
+
+    A.addExportItem(item, {
+      iconSize: ICON_SIZE,
+      onPick: () => A.exportChat({
+        isOpen: () => location.pathname.includes(`/app/${chat.id}`),
+        open: () => chat.row.querySelector('a[href*="/app/"]')?.click(),
+      }),
+    });
   }
 
   // ---- Wire up ----

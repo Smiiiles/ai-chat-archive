@@ -18,31 +18,31 @@
 
 
   // ---- Labels in the UI language (page <html lang> first, then browser languages) ----
-  const KEYS = ['archive', 'unarchive', 'showArchived', 'hideArchived'];
+  const KEYS = ['archive', 'unarchive', 'showArchived', 'hideArchived', 'export'];
   const STRINGS = {
-    en: ['Archive', 'Unarchive', 'Show archived chats', 'Hide archived chats'],
-    sv: ['Arkivera', 'Avarkivera', 'Visa arkiverade chattar', 'Dölj arkiverade chattar'],
-    da: ['Arkivér', 'Fjern fra arkiv', 'Vis arkiverede chats', 'Skjul arkiverede chats'],
-    no: ['Arkiver', 'Fjern fra arkiv', 'Vis arkiverte chatter', 'Skjul arkiverte chatter'],
-    fi: ['Arkistoi', 'Poista arkistosta', 'Näytä arkistoidut keskustelut', 'Piilota arkistoidut keskustelut'],
-    de: ['Archivieren', 'Aus Archiv entfernen', 'Archivierte Chats anzeigen', 'Archivierte Chats ausblenden'],
-    fr: ['Archiver', 'Désarchiver', 'Afficher les discussions archivées', 'Masquer les discussions archivées'],
-    es: ['Archivar', 'Desarchivar', 'Mostrar chats archivados', 'Ocultar chats archivados'],
-    it: ['Archivia', "Rimuovi dall'archivio", 'Mostra chat archiviate', 'Nascondi chat archiviate'],
-    pt: ['Arquivar', 'Desarquivar', 'Mostrar conversas arquivadas', 'Ocultar conversas arquivadas'],
-    nl: ['Archiveren', 'Uit archief halen', 'Gearchiveerde chats tonen', 'Gearchiveerde chats verbergen'],
-    pl: ['Archiwizuj', 'Przywróć z archiwum', 'Pokaż zarchiwizowane czaty', 'Ukryj zarchiwizowane czaty'],
-    cs: ['Archivovat', 'Obnovit z archivu', 'Zobrazit archivované chaty', 'Skrýt archivované chaty'],
-    ru: ['Архивировать', 'Разархивировать', 'Показать архивные чаты', 'Скрыть архивные чаты'],
-    uk: ['Архівувати', 'Розархівувати', 'Показати архівні чати', 'Сховати архівні чати'],
-    tr: ['Arşivle', 'Arşivden çıkar', 'Arşivlenmiş sohbetleri göster', 'Arşivlenmiş sohbetleri gizle'],
-    ja: ['アーカイブ', 'アーカイブ解除', 'アーカイブしたチャットを表示', 'アーカイブしたチャットを非表示'],
-    ko: ['보관', '보관 해제', '보관된 채팅 표시', '보관된 채팅 숨기기'],
-    zh: ['归档', '取消归档', '显示已归档的聊天', '隐藏已归档的聊天'],
-    'zh-hant': ['封存', '取消封存', '顯示已封存的對話', '隱藏已封存的對話'],
-    ar: ['أرشفة', 'إلغاء الأرشفة', 'إظهار المحادثات المؤرشفة', 'إخفاء المحادثات المؤرشفة'],
-    hi: ['संग्रहित करें', 'संग्रह से हटाएँ', 'संग्रहीत चैट दिखाएँ', 'संग्रहीत चैट छिपाएँ'],
-    id: ['Arsipkan', 'Batalkan pengarsipan', 'Tampilkan chat yang diarsipkan', 'Sembunyikan chat yang diarsipkan'],
+    en: ['Archive', 'Unarchive', 'Show archived chats', 'Hide archived chats', 'Export'],
+    sv: ['Arkivera', 'Avarkivera', 'Visa arkiverade chattar', 'Dölj arkiverade chattar', 'Exportera'],
+    da: ['Arkivér', 'Fjern fra arkiv', 'Vis arkiverede chats', 'Skjul arkiverede chats', 'Eksportér'],
+    no: ['Arkiver', 'Fjern fra arkiv', 'Vis arkiverte chatter', 'Skjul arkiverte chatter', 'Eksporter'],
+    fi: ['Arkistoi', 'Poista arkistosta', 'Näytä arkistoidut keskustelut', 'Piilota arkistoidut keskustelut', 'Vie'],
+    de: ['Archivieren', 'Aus Archiv entfernen', 'Archivierte Chats anzeigen', 'Archivierte Chats ausblenden', 'Exportieren'],
+    fr: ['Archiver', 'Désarchiver', 'Afficher les discussions archivées', 'Masquer les discussions archivées', 'Exporter'],
+    es: ['Archivar', 'Desarchivar', 'Mostrar chats archivados', 'Ocultar chats archivados', 'Exportar'],
+    it: ['Archivia', "Rimuovi dall'archivio", 'Mostra chat archiviate', 'Nascondi chat archiviate', 'Esporta'],
+    pt: ['Arquivar', 'Desarquivar', 'Mostrar conversas arquivadas', 'Ocultar conversas arquivadas', 'Exportar'],
+    nl: ['Archiveren', 'Uit archief halen', 'Gearchiveerde chats tonen', 'Gearchiveerde chats verbergen', 'Exporteren'],
+    pl: ['Archiwizuj', 'Przywróć z archiwum', 'Pokaż zarchiwizowane czaty', 'Ukryj zarchiwizowane czaty', 'Eksportuj'],
+    cs: ['Archivovat', 'Obnovit z archivu', 'Zobrazit archivované chaty', 'Skrýt archivované chaty', 'Exportovat'],
+    ru: ['Архивировать', 'Разархивировать', 'Показать архивные чаты', 'Скрыть архивные чаты', 'Экспорт'],
+    uk: ['Архівувати', 'Розархівувати', 'Показати архівні чати', 'Сховати архівні чати', 'Експорт'],
+    tr: ['Arşivle', 'Arşivden çıkar', 'Arşivlenmiş sohbetleri göster', 'Arşivlenmiş sohbetleri gizle', 'Dışa aktar'],
+    ja: ['アーカイブ', 'アーカイブ解除', 'アーカイブしたチャットを表示', 'アーカイブしたチャットを非表示', 'エクスポート'],
+    ko: ['보관', '보관 해제', '보관된 채팅 표시', '보관된 채팅 숨기기', '내보내기'],
+    zh: ['归档', '取消归档', '显示已归档的聊天', '隐藏已归档的聊天', '导出'],
+    'zh-hant': ['封存', '取消封存', '顯示已封存的對話', '隱藏已封存的對話', '匯出'],
+    ar: ['أرشفة', 'إلغاء الأرشفة', 'إظهار المحادثات المؤرشفة', 'إخفاء المحادثات المؤرشفة', 'تصدير'],
+    hi: ['संग्रहित करें', 'संग्रह से हटाएँ', 'संग्रहीत चैट दिखाएँ', 'संग्रहीत चैट छिपाएँ', 'निर्यात करें'],
+    id: ['Arsipkan', 'Batalkan pengarsipan', 'Tampilkan chat yang diarsipkan', 'Sembunyikan chat yang diarsipkan', 'Ekspor'],
   };
   const LANG_ALIAS = { nb: 'no', nn: 'no' };
 
@@ -68,6 +68,11 @@
     eyeOff: [
       ['path', { d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24' }],
       ['line', { x1: 3, y1: 3, x2: 21, y2: 21 }],
+    ],
+    download: [
+      ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+      ['polyline', { points: '7 10 12 15 17 10' }],
+      ['line', { x1: 12, y1: 15, x2: 12, y2: 3 }],
     ],
     archive: [
       ['polyline', { points: '21 8 21 21 3 21 3 8' }],
@@ -202,6 +207,61 @@
     }, true);
   }
 
+  // ---- Export (only in the build merged with AI Exporter, which brings the popup) ----
+  // Exporting opens that popup; it exports the chat open in the tab. A chat that isn't open is
+  // opened first.
+  const canExport = (() => {
+    try { return !!ext.runtime.getManifest().action?.default_popup; } catch { return false; }
+  })();
+
+  function openExportPopup() {
+    return Promise.resolve(ext.runtime.sendMessage({ type: 'AIA_OPEN_POPUP' }))
+      .then(r => { if (r && !r.ok) throw new Error(r.error || 'could not open the popup'); })
+      .catch(e => console.warn('[AI Chat Archive] export popup:', e.message));
+  }
+
+  // opts: { isOpen() -> bool, open() }
+  function exportChat({ isOpen, open }) {
+    if (isOpen()) return openExportPopup();
+    open();
+    return waitFor(isOpen, 8000, 100)
+      .then(() => new Promise(r => setTimeout(r, 700)))
+      .then(openExportPopup)
+      .catch(() => console.warn('[AI Chat Archive] export: the chat did not open'));
+  }
+
+  // A copy of our Archive menu item that says Export, placed right under it.
+  // opts: { onPick(), iconSize? }
+  function addExportItem(archiveItem, { onPick, iconSize } = {}) {
+    archiveItem.parentElement?.querySelector('#aa-export-item')?.remove();
+    if (!canExport) return null;
+    const item = archiveItem.cloneNode(true);
+    item.id = 'aa-export-item';
+    for (const a of ['aria-keyshortcuts', 'data-highlighted', 'data-test-id']) item.removeAttribute(a);
+    item.querySelectorAll('kbd').forEach(k => (k.closest('[data-cds="Shortcut"]') ?? k).remove());
+    const svg = item.querySelector('svg');
+    if (svg) svg.replaceWith(icon('download', iconSize ?? (svg.style.width || '1em')));
+    const words = new Set([t('archive'), t('unarchive')]);
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (words.has(n.nodeValue.trim())) { n.nodeValue = t('export'); break; }
+    }
+    item.addEventListener('mouseenter', () => {
+      item.parentElement?.querySelectorAll('[data-highlighted]').forEach(el => el.removeAttribute('data-highlighted'));
+      item.setAttribute('data-highlighted', '');
+    });
+    item.addEventListener('mouseleave', () => item.removeAttribute('data-highlighted'));
+    item.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      item.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      onPick?.();
+    });
+    archiveItem.after(item);
+    return item;
+  }
+
   // ---- Controller ----
   // adapter: {
   //   storageKey, legacyKey?,
@@ -314,6 +374,6 @@
   globalThis.AIArchive = {
     SUFFIX, ACTION_TTL_MS, isArchivedTitle, cleanTitle, withSuffix,
     t, icon, eyeSvg, bindEye, scrub, waitFor, Controller, isUnarchiveLabel,
-    setNativeValue, watchNativeRename,
+    setNativeValue, watchNativeRename, canExport, openExportPopup, exportChat, addExportItem,
   };
 })();

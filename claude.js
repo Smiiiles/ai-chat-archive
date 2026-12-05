@@ -8,10 +8,40 @@
   // Scheduled tasks and other sessions are sidebar rows too, at /cowork/cse_... (or /code/session_...).
   const ROW_HREFS = ['/chat/', '/cowork/cse_', '/cowork/session_', '/code/cse_', '/code/session_'];
   const SIDE_LINK_SEL = ROW_HREFS.map(h => `a[data-row-main-button][href^="${h}"]`).join(', ');
-  const CARD_LINK_SEL = 'a[data-primary="true"][href^="/chat/"], a[data-row-link][href^="/chat/"]';
+  // Cards on /chats and project pages: chats, and sessions (scheduled-task runs and the like).
+  const CARD_LINK_SEL = ['/chat/', '/cowork/', '/code/']
+    .map(h => `a[data-primary="true"][href^="${h}"], a[data-row-link][href^="${h}"]`).join(', ');
   const LINK_SEL = `${SIDE_LINK_SEL}, ${CARD_LINK_SEL}`;
   const CHAT_HREF = /^\/(?:chat|cowork|code)\/([0-9a-f-]{8,}|(?:cse|session)_[A-Za-z0-9]+)/i;
   const isSession = id => /^(?:cse|session)_/.test(id);
+
+  // Projects: pinned rows in the sidebar, cards on the Projects page. Archiving a project is ours
+  // too (title suffix + unpin), Claude's own project Archive item is hidden.
+  // Scheduled tasks: cards on the Scheduled tasks page, and the run history on a task's page.
+  // A task counts as archived when every run of it is; archiving it archives all its runs.
+  const PROJ_HREF = /^\/project\/([0-9a-f-]{8,})/i;
+  const TRIG_HREF = /^\/scheduled-task\/(trig_[A-Za-z0-9]+)/;
+  const PROJ_SIDE_SEL = 'a[data-row-main-button][href^="/project/"]';
+  const PROJ_CARD_SEL = 'a[data-primary="true"][href^="/project/"]';
+  const TRIG_CARD_SEL = 'a[data-primary="true"][href^="/scheduled-task/trig_"]';
+  const RUN_LINK_SEL = 'main a[href^="/cowork/cse_"]:not([data-row-main-button]):not([data-primary]):not([data-row-link])';
+  const ITEM_SEL = [LINK_SEL, PROJ_SIDE_SEL, PROJ_CARD_SEL, TRIG_CARD_SEL, RUN_LINK_SEL].join(', ');
+  const isProject = id => id.startsWith('p:');
+  const isTrigger = id => id.startsWith('t:');
+
+  // Session titles and which runs belong to which scheduled task, from the page bridge.
+  const sessionTitles = new Map(); // session id -> title
+  const triggerRuns = new Map();   // trig_... -> [session id]
+
+  function idOf(link) {
+    const href = link.getAttribute('href') ?? '';
+    const chat = href.match(CHAT_HREF)?.[1];
+    if (chat) return chat;
+    const project = href.match(PROJ_HREF)?.[1];
+    if (project) return `p:${project}`;
+    const trigger = href.match(TRIG_HREF)?.[1];
+    return trigger ? `t:${trigger}` : null;
+  }
   const LABEL_CLOSE = /^(hide|close) sidebar$/i;
   const LABEL_OPEN = /^(show|open) sidebar$/i;
   const TOGGLE_SHORTCUT = /^(control|meta)\+b$/i;
@@ -50,14 +80,28 @@
 
   // ---- Sidebar DOM ----
   const isCard = link => !link.hasAttribute('data-row-main-button');
+  // Run-history links show a date, not a title: their title comes from the session list.
+  const isRunLink = link => link.matches(RUN_LINK_SEL);
+  // Links whose text we may rewrite with a new title.
+  const showsTitle = link => !isRunLink(link) && !link.matches(TRIG_CARD_SEL);
+
+  function triggerTitle(link, trig) {
+    const name = (link.textContent ?? '').trim();
+    const runs = triggerRuns.get(trig) ?? [];
+    const archived = runs.length > 0 && runs.every(r => A.isArchivedTitle(sessionTitles.get(r)));
+    return archived ? A.withSuffix(name) : name;
+  }
 
   function titleOf(link) {
-    if (isCard(link)) return link.getAttribute('aria-label') ?? '';
-    return (link.querySelector('[data-row-label]') ?? link).textContent ?? '';
+    const id = idOf(link);
+    if (id && isTrigger(id)) return triggerTitle(link, id.slice(2));
+    if (isRunLink(link)) return sessionTitles.get(id) ?? '';
+    if (isCard(link)) return link.getAttribute('aria-label') ?? link.textContent ?? '';
+    return (link.querySelector('[data-row-label], [data-name-cut]') ?? link).textContent ?? '';
   }
 
   function linksFor(id) {
-    return [...document.querySelectorAll(LINK_SEL)].filter(a => a.getAttribute('href').match(CHAT_HREF)?.[1] === id);
+    return [...document.querySelectorAll(ITEM_SEL)].filter(a => idOf(a) === id);
   }
 
   // The overlay link fills its nearest positioned ancestor, and that box is the card.
@@ -68,12 +112,12 @@
     for (let n = link.parentElement; n && n !== document.body; n = n.parentElement) {
       if (getComputedStyle(n).position !== 'static') { row = n; break; }
     }
-    if (!row || row.querySelectorAll(LINK_SEL).length !== 1) return link.parentElement;
+    if (!row || row.querySelectorAll(ITEM_SEL).length !== 1) return link.parentElement;
     for (let i = 0; i < 2; i++) {
       const p = row.parentElement;
       if (!p || /^(UL|OL|NAV|ASIDE|MAIN|BODY)$/.test(p.tagName)) break;
       if (p.children.length !== 1 || (p.parentElement?.children.length ?? 0) < 2) break;
-      if (p.querySelectorAll(LINK_SEL).length !== 1) break;
+      if (p.querySelectorAll(ITEM_SEL).length !== 1) break;
       row = p;
     }
     return row;
@@ -81,37 +125,43 @@
 
   // Largest ancestor that still holds only this one chat link (the whole row, 3-dot button included).
   function rowOf(link) {
+    // A pinned project's sidebar group, its chats included when it's expanded.
+    if (link.matches(PROJ_SIDE_SEL)) return link.closest('li[data-box^="box:project:"]') ?? link.parentElement;
+    if (link.matches(TRIG_CARD_SEL)) return link.closest('li') ?? cardRowOf(link);
     if (isCard(link)) return cardRowOf(link);
     let row = link;
     for (let i = 0; i < 3; i++) {
       const p = row.parentElement;
       if (!p || /^(UL|OL|NAV|ASIDE|BODY)$/.test(p.tagName)) break;
-      if (p.querySelectorAll(LINK_SEL).length !== 1) break;
+      if (p.querySelectorAll(ITEM_SEL).length !== 1) break;
       row = p;
     }
     return row;
   }
 
   function toChat(link) {
-    const id = link.getAttribute('href').match(CHAT_HREF)?.[1];
+    const id = idOf(link);
     return id ? { id, title: titleOf(link), row: rowOf(link) } : null;
   }
 
   function chats() {
-    return [...document.querySelectorAll(LINK_SEL)].map(toChat).filter(Boolean);
+    return [...document.querySelectorAll(ITEM_SEL)].map(toChat).filter(Boolean);
   }
 
-  // Which chat does this element (a 3-dot button, say) belong to?
+  // Which chat, project or task does this element (a 3-dot button, say) belong to?
+  // Project-page rows keep their 3-dot button 6 levels below the row link, so look up to 10.
   function chatAround(el) {
-    for (let n = el, i = 0; n && i < 6; n = n.parentElement, i++) {
-      const links = n.querySelectorAll?.(LINK_SEL);
+    for (let n = el, i = 0; n && i < 10; n = n.parentElement, i++) {
+      if (/^(MAIN|NAV|ASIDE|BODY)$/.test(n.tagName)) break;
+      const links = n.querySelectorAll?.(ITEM_SEL);
       if (links?.length === 1) return toChat(links[0]);
     }
     return null;
   }
 
   function currentChat() {
-    const id = location.pathname.match(CHAT_HREF)?.[1];
+    const project = location.pathname.match(PROJ_HREF)?.[1];
+    const id = location.pathname.match(CHAT_HREF)?.[1] ?? (project && `p:${project}`);
     if (!id) return null;
     const known = chats().find(c => c.id === id);
     return known ?? { id, title: document.title.replace(/\s*[-|]\s*Claude\s*$/i, ''), row: null };
@@ -130,7 +180,8 @@
 
   // Show the new title in the sidebar right away (Claude only refreshes it on reload).
   function setRowTitle(id, name) {
-    for (const link of linksFor(id)) {
+    if (isTrigger(id)) return;
+    for (const link of linksFor(id).filter(showsTitle)) {
       if (isCard(link)) { setCardTitle(link, name); continue; }
       const walker = document.createTreeWalker(link.querySelector('[data-row-label]') ?? link, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -153,7 +204,7 @@
 
   function applyTitles() {
     for (const [id, o] of titleOverrides) {
-      if (linksFor(id).some(link => titleOf(link).trim() !== o.name.trim())) setRowTitle(id, o.name);
+      if (linksFor(id).filter(showsTitle).some(link => titleOf(link).trim() !== o.name.trim())) setRowTitle(id, o.name);
     }
   }
 
@@ -170,7 +221,7 @@
     new MutationObserver(muts => {
       if (!titleOverrides.size) return;
       const hovered = document.querySelector(`${SIDE_LINK_SEL}:is(:hover, :focus-visible)`);
-      const id = hovered?.getAttribute('href').match(CHAT_HREF)?.[1];
+      const id = hovered && idOf(hovered);
       const o = id && titleOverrides.get(id);
       if (!o) return;
       const texts = [];
@@ -202,7 +253,12 @@
     titleOverrides.set(chat.id, { name: next, at: Date.now(), old });
     ctl.render();
     try {
-      await call('RENAME', { chatId: chat.id, name: next, session: isSession(chat.id) });
+      if (isProject(chat.id)) {
+        await call('RENAME', { chatId: chat.id.slice(2), name: next, project: true, unpin: !!want });
+      } else {
+        await call('RENAME', { chatId: chat.id, name: next, session: isSession(chat.id) });
+        if (isSession(chat.id)) sessionTitles.set(chat.id, next);
+      }
       ctl.remember(chat.id, next, 60000);
       for (const ms of [1500, 8000]) setTimeout(() => syncNames(ctl), ms);
     } catch (err) {
@@ -214,7 +270,39 @@
     }
   }
 
+  // A scheduled task: archive or unarchive every run of it.
+  async function setTriggerArchived(ctl, task, want) {
+    const runs = triggerRuns.get(task.id.slice(2)) ?? [];
+    if (!runs.length) return;
+    ctl.remember(task.id, want ? A.withSuffix(ctl.nameOf(task)) : A.cleanTitle(ctl.nameOf(task)));
+    ctl.render();
+    await Promise.allSettled(runs.map(id => {
+      const title = sessionTitles.get(id) ?? '';
+      if (A.isArchivedTitle(title) === want) return null;
+      return setArchived(ctl, { id, title, row: null }, want);
+    }));
+    ctl.names.delete(task.id);
+    ctl.render();
+  }
+
+  async function syncSessions(ctl) {
+    try {
+      const { titles, triggers } = await call('SESSIONS');
+      for (const [id, title] of Object.entries(titles)) {
+        // Our own recent rename beats a listing that may still be catching up.
+        const own = ctl.entry(id);
+        if (!own || own.until === Infinity) sessionTitles.set(id, title);
+      }
+      triggerRuns.clear();
+      for (const [trig, ids] of Object.entries(triggers)) triggerRuns.set(trig, ids);
+      ctl.render();
+    } catch (err) {
+      console.warn('[AI Chat Archive] could not list sessions:', err.message);
+    }
+  }
+
   async function syncNames(ctl) {
+    syncSessions(ctl);
     try {
       const listing = await call('LIST');
       // Drop an override once the server has clearly moved on (renamed elsewhere, or our rename was lost).
@@ -452,7 +540,7 @@
 
     const glyph = item.querySelector('[data-cds="Icon"]');
     if (glyph) glyph.replaceChildren(A.icon('archive', MENU_ICON_SIZE));
-    const label = item.querySelector('.truncate');
+    const label = item.querySelector('.truncate') ?? item.querySelector('span');
     if (label) label.textContent = A.t(archived ? 'unarchive' : 'archive');
 
     // Claude only sets data-highlighted on its own items; mirror that for ours.
@@ -466,15 +554,28 @@
       e.stopPropagation();
       item.dispatchEvent(new KeyboardEvent('keydown',
         { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
-      setArchived(ctl, chat, !archived);
+      if (isTrigger(chat.id)) setTriggerArchived(ctl, chat, !archived);
+      else setArchived(ctl, chat, !archived);
     });
 
     anchor.before(item);
+
+    // Export, right under Archive: chats only (AI Exporter can't export sessions or projects).
+    if (isProject(chat.id) || isTrigger(chat.id) || isSession(chat.id)) return;
+    A.addExportItem(item, {
+      onPick: () => A.exportChat({
+        isOpen: () => location.pathname.match(CHAT_HREF)?.[1] === chat.id,
+        open: () => linksFor(chat.id)[0]?.click(),
+      }),
+    });
   }
 
   // Claude's own Archive item is hidden (owner's call); its Unarchive item stays.
   const SESSION_ARCHIVE_SEL = '[data-testid="archive-session-trigger"]';
-  const NATIVE_ARCHIVE_SEL = `[data-testid="archive-chat-trigger"], ${SESSION_ARCHIVE_SEL}`;
+  const PROJECT_ARCHIVE_SEL = '[data-testid="archive-project-trigger"]';
+  const NATIVE_ARCHIVE_SEL = `[data-testid="archive-chat-trigger"], ${SESSION_ARCHIVE_SEL}, ${PROJECT_ARCHIVE_SEL}`;
+  const COPY_LINK_SEL = '[data-testid="copy-chat-link-trigger"]';
+  const find = (node, sel) => (node.matches?.(sel) ? node : node.querySelector?.(sel));
   function hideNativeArchive(root) {
     const items = root.matches?.(NATIVE_ARCHIVE_SEL) ? [root] : root.querySelectorAll?.(NATIVE_ARCHIVE_SEL) ?? [];
     for (const el of items) {
@@ -497,8 +598,23 @@
     syncUi(ctl) { syncEye(ctl); syncPageEye(ctl); applyTitles(); },
     onAdded(node, ctl) {
       hideNativeArchive(node);
-      const del = node.matches('[data-testid="delete-chat-trigger"]')
-        ? node : node.querySelector('[data-testid="delete-chat-trigger"]');
+      // Project menus (cards, pinned sidebar rows, the project page's title menu): ours takes the
+      // place of Claude's Archive, which is hidden.
+      const projectArchive = find(node, PROJECT_ARCHIVE_SEL);
+      if (projectArchive) {
+        const chat = menuChat();
+        if (chat && isProject(chat.id)) injectMenuItem(projectArchive, ctl, { sample: projectArchive, chat });
+        return;
+      }
+      // Scheduled-task cards: their menu has no Rename or Delete test id; ours goes before the last item.
+      const copy = find(node, COPY_LINK_SEL);
+      const task = copy && menuChat();
+      if (task && isTrigger(task.id)) {
+        const last = [...copy.parentElement.querySelectorAll('[role="menuitem"]')].at(-1);
+        if (last && triggerRuns.get(task.id.slice(2))?.length) injectMenuItem(last, ctl, { sample: copy, chat: task });
+        return;
+      }
+      const del = find(node, '[data-testid="delete-chat-trigger"]');
       if (del) { injectMenuItem(del, ctl); return; }
       const native = node.matches?.(SESSION_ARCHIVE_SEL) ? node : node.querySelector?.(SESSION_ARCHIVE_SEL);
       // Session menus (scheduled tasks) open from the sidebar too, so ask which row opened it.

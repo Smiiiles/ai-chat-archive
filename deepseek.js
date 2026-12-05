@@ -539,6 +539,14 @@
     });
 
     deleteItem.before(item);
+
+    A.addExportItem(item, {
+      iconSize: '16px',
+      onPick: () => A.exportChat({
+        isOpen: () => location.pathname.match(CHAT_HREF)?.[1] === chat.id,
+        open: () => linksFor(chat.id)[0]?.click(),
+      }),
+    });
   }
 
   let lastMenuChat = null; // chat of the last menu we added our item to

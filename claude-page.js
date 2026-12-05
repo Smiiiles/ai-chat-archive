@@ -153,9 +153,65 @@
     return res.status;
   }
 
+  // Scheduled-task runs: { titles: { sessionId: title }, triggers: { trig_...: [sessionId] } }.
+  async function listTaskSessions() {
+    const titles = {};
+    const triggers = {};
+    let token = '';
+    for (let page = 0; page < 5; page++) {
+      const query = `only_trigger_sessions=true&limit=200&exclude_tags=-${token ? `&resume_token=${encodeURIComponent(token)}` : ''}`;
+      const res = await api(`/v1/code/sessions?${query}`, { headers: V1_HEADERS });
+      if (!res.ok) {
+        if (page) break;
+        throw new Error(`sessions ${res.status}`);
+      }
+      const data = await res.json();
+      const list = Array.isArray(data?.data) ? data.data : [];
+      for (const s of list) {
+        if (typeof s?.id !== 'string') continue;
+        titles[s.id] = s.title ?? '';
+        if (typeof s.trigger_id === 'string') (triggers[s.trigger_id] ??= []).push(s.id);
+      }
+      token = data?.resume_token ?? '';
+      if (!token || list.length < 200) break;
+    }
+    return { titles, triggers };
+  }
+
+  // Projects: PUT takes only the fields it is given (Claude's own Archive sends just is_archived
+  // and is_starred). Archiving also unpins. Read the name back, as with chats.
+  async function renameProject(id, name, unpin) {
+    let failure = 'no organization';
+    for (const org of await candidateOrgs()) {
+      const url = `/api/organizations/${org}/projects/${encodeURIComponent(id)}`;
+      const body = unpin ? { name, is_starred: false } : { name };
+      const res = await api(url, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) });
+      if (!res.ok) {
+        const detail = (await res.text().catch(() => '')).slice(0, 200);
+        failure = `project rename failed (PUT ${res.status}) org ${org.slice(0, 8)}: ${detail}`;
+        if (res.status === 404 || res.status === 403) continue;
+        throw new Error(failure);
+      }
+      activeOrg = org;
+      let now = null;
+      for (const wait of [800, 1500, 2500]) {
+        await sleep(wait);
+        try {
+          const check = await api(url);
+          if (check.ok) now = (await check.json())?.name ?? null;
+        } catch { /* unverifiable */ }
+        if (now === null || now.trim() === name.trim()) return res.status;
+      }
+      throw new Error(`server accepted project rename (PUT ${res.status}) but name is still "${now}"`);
+    }
+    throw new Error(failure);
+  }
+
   const handlers = {
     LIST: () => listChats(),
-    RENAME: m => (m.session ? renameSession(m.chatId, m.name) : renameChat(m.chatId, m.name)),
+    SESSIONS: () => listTaskSessions(),
+    RENAME: m => (m.project ? renameProject(m.chatId, m.name, m.unpin)
+      : m.session ? renameSession(m.chatId, m.name) : renameChat(m.chatId, m.name)),
   };
 
   window.addEventListener('message', async e => {
