@@ -157,6 +157,7 @@
   async function listTaskSessions() {
     const titles = {};
     const triggers = {};
+    const archived = [];
     let token = '';
     for (let page = 0; page < 5; page++) {
       const query = `only_trigger_sessions=true&limit=200&exclude_tags=-${token ? `&resume_token=${encodeURIComponent(token)}` : ''}`;
@@ -170,12 +171,72 @@
       for (const s of list) {
         if (typeof s?.id !== 'string') continue;
         titles[s.id] = s.title ?? '';
+        if (s.status === 'archived') archived.push(s.id);
         if (typeof s.trigger_id === 'string') (triggers[s.trigger_id] ??= []).push(s.id);
       }
       token = data?.resume_token ?? '';
       if (!token || list.length < 200) break;
     }
-    return { titles, triggers };
+    // Other archived sessions (Code and Cowork), for greying them out in the sidebar.
+    try {
+      const res = await api('/v1/code/sessions?statuses=archived&limit=200', { headers: V1_HEADERS });
+      if (res.ok) {
+        for (const s of (await res.json())?.data ?? []) if (typeof s?.id === 'string') archived.push(s.id);
+      }
+    } catch { /* trigger runs are enough */ }
+    return { titles, triggers, archived };
+  }
+
+  // Chats Claude has archived: { chats: [uuid] }.
+  async function listArchived() {
+    let lastErr = null;
+    for (const org of await candidateOrgs()) {
+      try {
+        const chats = [];
+        for (let offset = 0; offset < 10000;) {
+          const res = await api(`/api/organizations/${org}/chat_conversations_v2?limit=${PAGE_SIZE}&offset=${offset}&archived=true&light_settings=true`);
+          if (!res.ok) throw new Error(`archived list ${res.status}`);
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (data?.data ?? []);
+          for (const c of list) if (c?.uuid && c.is_archived !== false) chats.push(c.uuid);
+          if (list.length < PAGE_SIZE) break;
+          offset += list.length;
+        }
+        activeOrg = org;
+        return { chats };
+      } catch (err) { lastErr = err; }
+    }
+    throw lastErr ?? new Error('no organization');
+  }
+
+  // Claude's own archive, the same requests its Archive/Unarchive items send, read back after.
+  async function archiveChat(chatId, archived) {
+    let failure = 'no organization';
+    for (const org of await candidateOrgs()) {
+      const url = `/api/organizations/${org}/chat_conversations/${encodeURIComponent(chatId)}`;
+      const res = await api(url, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ is_archived: !!archived }) });
+      if (!res.ok) {
+        failure = `archive failed (PUT ${res.status}) org ${org.slice(0, 8)}`;
+        if (res.status === 404 || res.status === 403) continue;
+        throw new Error(failure);
+      }
+      activeOrg = org;
+      await sleep(800);
+      try {
+        const check = await api(url);
+        const now = check.ok ? (await check.json())?.is_archived : undefined;
+        if (typeof now === 'boolean' && now !== !!archived) throw new Error(`server accepted archive but is_archived is still ${now}`);
+      } catch (err) { if (/still/.test(err.message)) throw err; }
+      return res.status;
+    }
+    throw new Error(failure);
+  }
+
+  async function archiveSession(id, archived) {
+    const url = `/v1/code/sessions/${encodeURIComponent(id)}/${archived ? 'archive' : 'unarchive'}`;
+    const res = await api(url, { method: 'POST', headers: { ...V1_HEADERS, ...JSON_HEADERS }, body: '{}' });
+    if (!res.ok) throw new Error(`session ${archived ? 'archive' : 'unarchive'} failed (${res.status})`);
+    return res.status;
   }
 
   // Projects: PUT takes only the fields it is given (Claude's own Archive sends just is_archived
@@ -210,6 +271,9 @@
   const handlers = {
     LIST: () => listChats(),
     SESSIONS: () => listTaskSessions(),
+    ARCHIVED: () => listArchived(),
+    ARCHIVE_CHAT: m => archiveChat(m.chatId, m.archived),
+    ARCHIVE_SESSION: m => archiveSession(m.id, m.archived),
     RENAME: m => (m.project ? renameProject(m.chatId, m.name, m.unpin)
       : m.session ? renameSession(m.chatId, m.name) : renameChat(m.chatId, m.name)),
   };

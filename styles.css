@@ -43,6 +43,9 @@
 /* Gemini light theme: the dark-theme levels are too faint on white. */
 body.light-theme .aa-eye-gem { --aa-eye-off: 0.5; --aa-eye-on: 0.85; }
 
+/* Claude: the sidebar filter menu, opened out of sight while the eye switches Active/All. */
+body.aa-busy-menu [data-cds-overlay="menu"] { opacity: 0 !important; pointer-events: none !important; }
+
 /* Gemini: hide the native Rename dialog while an archive/unarchive runs in the background. */
 body.aa-busy .cdk-overlay-container { visibility: hidden !important; }
 

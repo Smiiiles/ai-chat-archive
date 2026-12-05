@@ -33,6 +33,12 @@
   const sessionTitles = new Map(); // session id -> title
   const triggerRuns = new Map();   // trig_... -> [session id]
 
+  // Archiving on Claude is Claude's own: it works the same in the desktop app and on the phone.
+  // A chat or session counts as archived when Claude has it archived, or (older chats from
+  // before the switch) when its title still ends in " ^archived".
+  const nativeArchived = new Set(); // chat uuids and session ids Claude has archived
+  const isArchivedId = (id, title) => nativeArchived.has(id) || A.isArchivedTitle(title);
+
   function idOf(link) {
     const href = link.getAttribute('href') ?? '';
     const chat = href.match(CHAT_HREF)?.[1];
@@ -88,7 +94,7 @@
   function triggerTitle(link, trig) {
     const name = (link.textContent ?? '').trim();
     const runs = triggerRuns.get(trig) ?? [];
-    const archived = runs.length > 0 && runs.every(r => A.isArchivedTitle(sessionTitles.get(r)));
+    const archived = runs.length > 0 && runs.every(r => isArchivedId(r, sessionTitles.get(r)));
     return archived ? A.withSuffix(name) : name;
   }
 
@@ -139,9 +145,14 @@
     return row;
   }
 
+  // The controller decides archived/not from the title, so a chat Claude has archived gets the
+  // suffix here, in memory only. Nothing is renamed.
   function toChat(link) {
     const id = idOf(link);
-    return id ? { id, title: titleOf(link), row: rowOf(link) } : null;
+    if (!id) return null;
+    const title = titleOf(link);
+    const shown = nativeArchived.has(id) && !A.isArchivedTitle(title) ? A.withSuffix(title) : title;
+    return { id, title: shown, row: rowOf(link) };
   }
 
   function chats() {
@@ -270,16 +281,38 @@
     }
   }
 
+  // A chat in a menu without Claude's own Archive item (project-page rows): archive it the
+  // way Claude's item does. Unarchiving a chat from before the switch also drops the suffix.
+  async function setChatArchived(ctl, chat, want) {
+    const title = chat.title;
+    want ? nativeArchived.add(chat.id) : nativeArchived.delete(chat.id);
+    ctl.render();
+    try {
+      await call('ARCHIVE_CHAT', { chatId: chat.id, archived: want });
+    } catch (err) {
+      console.error('[AI Chat Archive] archive failed, reverting:', err.message);
+      want ? nativeArchived.delete(chat.id) : nativeArchived.add(chat.id);
+      ctl.render();
+      return;
+    }
+    const plain = linksFor(chat.id).filter(showsTitle).map(titleOf)[0] ?? title;
+    if (!want && A.isArchivedTitle(plain)) setArchived(ctl, { ...chat, title: plain }, false);
+  }
+
   // A scheduled task: archive or unarchive every run of it.
   async function setTriggerArchived(ctl, task, want) {
     const runs = triggerRuns.get(task.id.slice(2)) ?? [];
     if (!runs.length) return;
     ctl.remember(task.id, want ? A.withSuffix(ctl.nameOf(task)) : A.cleanTitle(ctl.nameOf(task)));
     ctl.render();
-    await Promise.allSettled(runs.map(id => {
+    await Promise.allSettled(runs.map(async id => {
       const title = sessionTitles.get(id) ?? '';
-      if (A.isArchivedTitle(title) === want) return null;
-      return setArchived(ctl, { id, title, row: null }, want);
+      if (nativeArchived.has(id) !== want) {
+        await call('ARCHIVE_SESSION', { id, archived: want });
+        want ? nativeArchived.add(id) : nativeArchived.delete(id);
+      }
+      // A run from before the switch: unarchiving also takes the old suffix off.
+      if (!want && A.isArchivedTitle(title)) await setArchived(ctl, { id, title, row: null }, false);
     }));
     ctl.names.delete(task.id);
     ctl.render();
@@ -287,7 +320,7 @@
 
   async function syncSessions(ctl) {
     try {
-      const { titles, triggers } = await call('SESSIONS');
+      const { titles, triggers, archived } = await call('SESSIONS');
       for (const [id, title] of Object.entries(titles)) {
         // Our own recent rename beats a listing that may still be catching up.
         const own = ctl.entry(id);
@@ -295,14 +328,28 @@
       }
       triggerRuns.clear();
       for (const [trig, ids] of Object.entries(triggers)) triggerRuns.set(trig, ids);
+      for (const id of Object.keys(titles)) nativeArchived.delete(id);
+      for (const id of archived ?? []) nativeArchived.add(id);
       ctl.render();
     } catch (err) {
       console.warn('[AI Chat Archive] could not list sessions:', err.message);
     }
   }
 
+  async function syncArchived(ctl) {
+    try {
+      const { chats: ids } = await call('ARCHIVED');
+      for (const id of [...nativeArchived]) if (!isSession(id)) nativeArchived.delete(id);
+      for (const id of ids) nativeArchived.add(id);
+      ctl.render();
+    } catch (err) {
+      console.warn('[AI Chat Archive] could not list archived chats:', err.message);
+    }
+  }
+
   async function syncNames(ctl) {
     syncSessions(ctl);
+    syncArchived(ctl);
     try {
       const listing = await call('LIST');
       // Drop an override once the server has clearly moved on (renamed elsewhere, or our rename was lost).
@@ -314,6 +361,60 @@
     } catch (err) {
       console.warn('[AI Chat Archive] could not sync chat list, using sidebar titles:', err.message);
     }
+  }
+
+  // ---- Show archived: Claude's own sidebar filter (Status: Active / Archived / All) ----
+  // The eye switches that filter between Active and All, so it's the same setting the desktop
+  // app and Claude's own menu use. Its value lives in Claude's own store in localStorage.
+  const STATUS_HOLD_MS = 4000;
+  let statusHeldUntil = 0;
+
+  function nativeStatus() {
+    try {
+      return localStorage.getItem('dframe-store')?.match(/"recentsStatusFilter":"(\w+)"/)?.[1] ?? null;
+    } catch { return null; }
+  }
+
+  function filterButton() {
+    return [...document.querySelectorAll('nav button[aria-haspopup="menu"][aria-label], aside button[aria-haspopup="menu"][aria-label]')]
+      .find(b => /filter/i.test(b.getAttribute('aria-label')) && !b.hasAttribute('data-row-action'));
+  }
+
+  const closeMenus = () => document.querySelectorAll('[role="menu"]').forEach(m =>
+    m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })));
+
+  // Opens the filter menu out of sight, picks Status > Active (0) or All (2), closes it.
+  async function setNativeStatus(show) {
+    const button = filterButton();
+    if (!button) return false;
+    statusHeldUntil = Date.now() + STATUS_HOLD_MS;
+    document.body.classList.add('aa-busy-menu');
+    try {
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      button.click();
+      const status = await A.waitFor(() => document.querySelector('[role="menu"] [role="menuitem"][aria-haspopup="menu"]'), 2000);
+      status.click();
+      const radios = await A.waitFor(() => {
+        const r = [...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitemradio"]');
+        return r?.length === 3 ? r : null;
+      }, 2000);
+      radios[show ? 2 : 0].click();
+      return true;
+    } catch (err) {
+      console.warn('[AI Chat Archive] could not switch the sidebar filter:', err.message);
+      return false;
+    } finally {
+      await new Promise(r => setTimeout(r, 150));
+      closeMenus();
+      document.body.classList.remove('aa-busy-menu');
+    }
+  }
+
+  // Follow the filter when it was changed in Claude's own menu (or another tab).
+  function followNativeStatus(ctl) {
+    if (Date.now() < statusHeldUntil) return;
+    const status = nativeStatus();
+    if (status) ctl.show = status !== 'active';
   }
 
   // ---- Eye button: a clone of Claude's own sidebar toggle, so it looks native ----
@@ -572,7 +673,7 @@
       item.dispatchEvent(new KeyboardEvent('keydown',
         { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
       if (isTrigger(chat.id)) setTriggerArchived(ctl, chat, !archived);
-      else setArchived(ctl, chat, !archived);
+      else setChatArchived(ctl, chat, !archived);
     });
 
     anchor.before(item);
@@ -587,24 +688,38 @@
     });
   }
 
-  // Claude's own Archive item is hidden (owner's call); its Unarchive item stays.
-  const SESSION_ARCHIVE_SEL = '[data-testid="archive-session-trigger"]';
-  const PROJECT_ARCHIVE_SEL = '[data-testid="archive-project-trigger"]';
-  const NATIVE_ARCHIVE_SEL = `[data-testid="archive-chat-trigger"], ${SESSION_ARCHIVE_SEL}, ${PROJECT_ARCHIVE_SEL}`;
+  // Chats, sessions and projects use Claude's own Archive and Unarchive items.
+  const NATIVE_ITEM_SEL = ['archive-chat-trigger', 'unarchive-chat-trigger', 'archive-session-trigger',
+    'unarchive-session-trigger'].map(t => `[data-testid="${t}"]`).join(', ');
+  const UNARCHIVE_SEL = '[data-testid="unarchive-chat-trigger"], [data-testid="unarchive-session-trigger"]';
   const COPY_LINK_SEL = '[data-testid="copy-chat-link-trigger"]';
   const find = (node, sel) => (node.matches?.(sel) ? node : node.querySelector?.(sel));
-  function hideNativeArchive(root) {
-    const items = root.matches?.(NATIVE_ARCHIVE_SEL) ? [root] : root.querySelectorAll?.(NATIVE_ARCHIVE_SEL) ?? [];
-    for (const el of items) {
-      const label = el.querySelector('.truncate')?.textContent ?? el.textContent;
-      if (A.isUnarchiveLabel(label)) {
-        el.style.removeProperty('display');
-        el.removeAttribute('aria-hidden');
-        continue;
-      }
-      el.style.setProperty('display', 'none', 'important');
-      el.setAttribute('aria-hidden', 'true');
+
+  // Under Claude's own Archive/Unarchive: Export (merged build only). Unarchiving a chat from
+  // before the switch also takes " ^archived" off its title.
+  function decorateNativeItem(native, ctl) {
+    const chat = menuChat();
+    if (!chat || isProject(chat.id) || isTrigger(chat.id)) return;
+    lastMenuChat = chat;
+    if (native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
+      native.dataset.aaHooked = '1';
+      native.addEventListener('click', () => {
+        nativeArchived.delete(chat.id);
+        const name = ctl.nameOf({ ...chat, title: titleOf(linksFor(chat.id)[0] ?? document.createElement('a')) || chat.title });
+        if (A.isArchivedTitle(name)) setArchived(ctl, { ...chat, title: name }, false);
+        ctl.render();
+      });
+    } else if (!native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
+      native.dataset.aaHooked = '1';
+      native.addEventListener('click', () => { nativeArchived.add(chat.id); ctl.render(); });
     }
+    if (isSession(chat.id)) return;
+    A.addExportItem(native, {
+      onPick: () => A.exportChat({
+        isOpen: () => location.pathname.match(CHAT_HREF)?.[1] === chat.id,
+        open: () => linksFor(chat.id)[0]?.click(),
+      }),
+    });
   }
 
   // ---- Wire up ----
@@ -612,17 +727,11 @@
     storageKey: 'aa_show_claude',
     legacyKey: 'cla_show_archived',
     chats,
-    syncUi(ctl) { syncEye(ctl); syncPageEye(ctl); applyTitles(); },
+    syncUi(ctl) { followNativeStatus(ctl); syncEye(ctl); syncPageEye(ctl); applyTitles(); },
+    setShow: show => setNativeStatus(show),
     onAdded(node, ctl) {
-      hideNativeArchive(node);
-      // Project menus (cards, pinned sidebar rows, the project page's title menu): ours takes the
-      // place of Claude's Archive, which is hidden.
-      const projectArchive = find(node, PROJECT_ARCHIVE_SEL);
-      if (projectArchive) {
-        const chat = menuChat();
-        if (chat && isProject(chat.id)) injectMenuItem(projectArchive, ctl, { sample: projectArchive, chat });
-        return;
-      }
+      const native = find(node, NATIVE_ITEM_SEL);
+      if (native) { decorateNativeItem(native, ctl); return; }
       // Scheduled-task cards: their menu has no Rename or Delete test id; ours goes before the last item.
       const copy = find(node, COPY_LINK_SEL);
       const task = copy && menuChat();
@@ -631,14 +740,15 @@
         if (last && triggerRuns.get(task.id.slice(2))?.length) injectMenuItem(last, ctl, { sample: copy, chat: task });
         return;
       }
+      // Menus without Claude's Archive (project-page rows): our item, before Delete.
       const del = find(node, '[data-testid="delete-chat-trigger"]');
-      if (del) { injectMenuItem(del, ctl); return; }
-      const native = node.matches?.(SESSION_ARCHIVE_SEL) ? node : node.querySelector?.(SESSION_ARCHIVE_SEL);
-      // Session menus (scheduled tasks) open from the sidebar too, so ask which row opened it.
-      const chat = native && menuChat();
-      if (chat) injectMenuItem(native, ctl, { sample: native, chat });
+      if (del && !del.parentElement?.querySelector(NATIVE_ITEM_SEL)) {
+        const chat = menuChat();
+        if (chat && !isProject(chat.id) && !isTrigger(chat.id)) injectMenuItem(del, ctl, { chat });
+      }
     },
     async start(ctl) {
+      followNativeStatus(ctl);
       watchTooltips();
       trackSidebarHover();
       A.watchNativeRename({

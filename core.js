@@ -236,16 +236,24 @@
     archiveItem.parentElement?.querySelector('#aa-export-item')?.remove();
     if (!canExport) return null;
     const item = archiveItem.cloneNode(true);
+    scrub(item, ['id', 'aria-keyshortcuts', 'aria-haspopup', 'aria-expanded', 'data-highlighted',
+      'data-test-id', 'data-testid', 'data-popup-open', 'data-aa-hooked']);
     item.id = 'aa-export-item';
-    for (const a of ['aria-keyshortcuts', 'data-highlighted', 'data-test-id']) item.removeAttribute(a);
+    item.style.removeProperty('display');
     item.querySelectorAll('kbd').forEach(k => (k.closest('[data-cds="Shortcut"]') ?? k).remove());
-    const svg = item.querySelector('svg');
-    if (svg) svg.replaceWith(icon('download', iconSize ?? (svg.style.width || '1em')));
+    // The site's own item (Claude) carries its icon in a [data-cds="Icon"] span; ours is an <svg>.
+    const glyph = item.querySelector('[data-cds="Icon"], svg');
+    if (glyph?.matches('svg')) glyph.replaceWith(icon('download', iconSize ?? (glyph.style.width || '1em')));
+    else if (glyph) glyph.replaceChildren(icon('download', iconSize ?? '0.9em'));
     const words = new Set([t('archive'), t('unarchive')]);
     const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    let renamed = false;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (words.has(n.nodeValue.trim())) { n.nodeValue = t('export'); break; }
+      if (words.has(n.nodeValue.trim())) { n.nodeValue = t('export'); renamed = true; break; }
     }
+    // The site's own Archive item in another language: its label element.
+    const label = !renamed && (item.querySelector('.truncate') ?? item.querySelector('span:not([data-cds])'));
+    if (label) label.textContent = t('export');
     item.addEventListener('mouseenter', () => {
       item.parentElement?.querySelectorAll('[data-highlighted]').forEach(el => el.removeAttribute('data-highlighted'));
       item.setAttribute('data-highlighted', '');
@@ -325,10 +333,13 @@
       }
     }
 
+    // adapter.setShow(show), when there is one, also switches the site's own "show archived"
+    // setting (Claude's sidebar filter), so the site and the eye agree.
     toggleShow() {
       this.show = !this.show;
       Promise.resolve(ext.storage.sync.set({ [this.adapter.storageKey]: this.show }))
         .catch(e => console.warn('[AI Chat Archive] could not save settings:', e.message));
+      this.adapter.setShow?.(this.show);
       this.render();
     }
 
