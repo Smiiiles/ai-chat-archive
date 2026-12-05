@@ -3,6 +3,12 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # Rerun single stores for a tag: gh workflow run release --ref v2.4.2 -f stores=edge
+  workflow_dispatch:
+    inputs:
+      stores:
+        description: "Stores to publish to"
+        default: "chrome edge firefox"
 
 permissions:
   contents: write
@@ -60,7 +66,7 @@ jobs:
           fi
 
       - name: Chrome Web Store
-        if: env.CHROME_REFRESH_TOKEN != ''
+        if: env.CHROME_REFRESH_TOKEN != '' && (github.event_name == 'push' || contains(inputs.stores, 'chrome'))
         uses: wdzeng/chrome-extension@v2
         with:
           extension-id: gponhjigfaonjejhcnbnpnikmenlngcf
@@ -71,7 +77,7 @@ jobs:
           refresh-token: ${{ env.CHROME_REFRESH_TOKEN }}
 
       - name: Edge Add-ons
-        if: env.EDGE_API_KEY != ''
+        if: env.EDGE_API_KEY != '' && (github.event_name == 'push' || contains(inputs.stores, 'edge'))
         uses: wdzeng/edge-addon@v2
         with:
           product-id: ${{ env.EDGE_PRODUCT_ID }}
@@ -80,7 +86,7 @@ jobs:
           api-key: ${{ env.EDGE_API_KEY }}
 
       - name: Firefox Add-ons
-        if: env.AMO_JWT_SECRET != ''
+        if: env.AMO_JWT_SECRET != '' && (github.event_name == 'push' || contains(inputs.stores, 'firefox'))
         run: |
           set -f
           # shellcheck disable=SC2086
