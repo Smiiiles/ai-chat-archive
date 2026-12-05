@@ -480,25 +480,42 @@
     document.documentElement.addEventListener('pointerleave', () => set(false));
   }
 
+  // Hub layout (Dec 2026): the toggle floats (position: absolute) over the sidebar's top-left
+  // corner, so an eye placed next to it would sit right underneath it. The eye goes into the
+  // sidebar's header row instead, right before the mode switcher (or at the end of the row).
+  function hubHeader(toggle) {
+    if (getComputedStyle(toggle).position !== 'absolute') return null;
+    const t = toggle.getBoundingClientRect();
+    return [...(toggle.closest('aside')?.querySelectorAll('header') ?? [])]
+      .find(h => onScreen(h) && h.getBoundingClientRect().top < t.bottom) ?? null;
+  }
+
   function syncEye(ctl) {
     const toggle = findSidebarToggle(); // only exists while the sidebar is open
     let eye = document.getElementById('aa-eye-claude');
     if (!toggle) { eye?.remove(); return; }
 
-    const bar = toggle.closest('.df-titlebar');
+    const hub = hubHeader(toggle);
+    const hubAnchor = hub?.querySelector(':scope > [data-compact-mode-switcher]') ?? null;
+    const bar = hub ? null : toggle.closest('.df-titlebar');
     const t = toggle.getBoundingClientRect();
     const b = bar?.getBoundingClientRect();
     const atEnd = !!bar && t.width > 0 && t.left - b.left < b.width / 3;
 
     if (eye) {
-      const placed = atEnd
-        ? eye.parentElement === bar && bar.lastElementChild === eye
-        : eye.nextElementSibling === toggle;
+      const placed = hub
+        ? eye.parentElement === hub && (hubAnchor ? eye.nextElementSibling === hubAnchor : hub.lastElementChild === eye)
+        : atEnd
+          ? eye.parentElement === bar && bar.lastElementChild === eye
+          : eye.nextElementSibling === toggle;
       if (placed) return;
       eye.remove();
     }
     eye = buildEye(toggle, ctl);
-    if (atEnd) {
+    if (hub) {
+      eye.dataset.aaPlace = 'hub';
+      hubAnchor ? hubAnchor.before(eye) : hub.append(eye);
+    } else if (atEnd) {
       eye.dataset.aaPlace = 'end';
       eye.classList.add('draggable-none'); // titlebar is a window drag region in the desktop app
       bar.append(eye);
