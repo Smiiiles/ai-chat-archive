@@ -24,6 +24,9 @@
    off 0.66 / on 0.98. Hovering the icon itself still goes to --aa-eye-hover (1). */
 #aa-eye-claude[data-aa-place="end"] { margin-inline-start: auto; --aa-eye-nudge: 0.3px; --aa-eye-off: 0.45; --aa-eye-on: 0.72; }
 #aa-eye-claude[data-aa-place="end"][data-aa-side="true"] { --aa-eye-off: 0.66; --aa-eye-on: 0.98; }
+/* Hub layout: the eye sits in the sidebar header row, pushed right, before the mode switcher.
+   It's a clone of the floating toggle, so undo the toggle's absolute positioning. */
+#aa-eye-claude[data-aa-place="hub"] { position: static !important; inset: auto !important; margin-inline-start: auto; margin-inline-end: 0.25rem; flex-shrink: 0; }
 .aa-eye svg {
   pointer-events: none;
   opacity: var(--aa-eye-off, 0.55);
