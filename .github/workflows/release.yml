@@ -42,7 +42,7 @@ jobs:
           set -f
           # shellcheck disable=SC2086
           npx --yes web-ext build -o -a dist -n ai-chat-archive.zip --ignore-files $IGNORE
-          (cd dist && sha256sum -- * > SHA256SUMS)
+          (cd dist && sha256sum -- ai-chat-archive.zip > SHA256SUMS)
 
       - uses: actions/attest-build-provenance@v4
         with:
