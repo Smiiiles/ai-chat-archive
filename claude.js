@@ -375,9 +375,13 @@
     } catch { return null; }
   }
 
+  // The Recents header's "Filter and group recents" button (data-list-filter); the English label
+  // is only a fallback.
   function filterButton() {
-    return [...document.querySelectorAll('nav button[aria-haspopup="menu"][aria-label], aside button[aria-haspopup="menu"][aria-label]')]
-      .find(b => /filter/i.test(b.getAttribute('aria-label')) && !b.hasAttribute('data-row-action'));
+    const buttons = [...document.querySelectorAll('nav button[aria-haspopup="menu"], aside button[aria-haspopup="menu"]')];
+    const tagged = buttons.filter(b => b.hasAttribute('data-list-filter'));
+    return tagged.find(onScreen) ?? tagged[0]
+      ?? buttons.find(b => /^filter/i.test(b.getAttribute('aria-label') ?? ''));
   }
 
   const closeMenus = () => document.querySelectorAll('[role="menu"]').forEach(m =>
