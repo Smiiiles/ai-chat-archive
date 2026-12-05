@@ -59,13 +59,6 @@ jobs:
             gh release create "$tag" dist/* --title "$tag" --verify-tag --generate-notes
           fi
 
-      - name: Firefox Add-ons
-        if: env.AMO_JWT_SECRET != ''
-        run: |
-          set -f
-          # shellcheck disable=SC2086
-          npx --yes web-ext sign --channel listed --approval-timeout 0 --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --ignore-files $IGNORE
-
       - name: Chrome Web Store
         if: env.CHROME_REFRESH_TOKEN != ''
         uses: wdzeng/chrome-extension@v2
@@ -85,3 +78,10 @@ jobs:
           zip-path: dist/ai-chat-archive.zip
           client-id: ${{ env.EDGE_CLIENT_ID }}
           api-key: ${{ env.EDGE_API_KEY }}
+
+      - name: Firefox Add-ons
+        if: env.AMO_JWT_SECRET != ''
+        run: |
+          set -f
+          # shellcheck disable=SC2086
+          npx --yes web-ext sign --channel listed --approval-timeout 0 --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --ignore-files $IGNORE
