@@ -390,6 +390,9 @@
     statusHeldUntil = Date.now() + STATUS_HOLD_MS;
     document.body.classList.add('aa-busy-menu');
     try {
+      // Let the eye's own click finish first: a menu opened during it counts that click as
+      // "outside" and closes again at once.
+      await new Promise(r => setTimeout(r, 60));
       button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       button.click();
       const status = await A.waitFor(() => document.querySelector('[role="menu"] [role="menuitem"][aria-haspopup="menu"]'), 2000);
