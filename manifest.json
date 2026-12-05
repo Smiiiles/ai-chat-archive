@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Chat Archive",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "Archive and hide chats on Claude, Gemini and DeepSeek without deleting them. Archive state follows your account across devices.",
   "permissions": [
     "storage"

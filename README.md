@@ -17,7 +17,7 @@
   <a href="https://ko-fi.com/smiiles"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
-A free browser extension for Chrome, Edge, Firefox and other Chromium browsers that adds archiving to Claude, Gemini and DeepSeek. Archived chats get " ^archived" at the end of their title and disappear from the sidebar, without being deleted. One click in the sidebar shows them again. Everything happens in your browser, between you and the chat site.
+A free browser extension for Chrome, Edge, Firefox and other Chromium browsers that adds archiving to Claude, Gemini and DeepSeek. Archived chats disappear from the sidebar without being deleted, and one click in the sidebar shows them again. On Claude it uses Claude's own archive; on Gemini and DeepSeek, which have none, archived chats get " ^archived" at the end of their title. Everything happens in your browser, between you and the chat site.
 
 <p align="center">
   <img src="store/2-claude-show-archived.png" width="49%" alt="Claude sidebar with archived chats shown greyed out">
@@ -28,16 +28,16 @@ A free browser extension for Chrome, Edge, Firefox and other Chromium browsers t
 
 Chat sidebars only grow. On Claude, Gemini and DeepSeek the usual choices are to delete old chats or to keep scrolling past them. Archiving puts a chat out of the way while keeping it one click away.
 
-The archive state is stored in the chat title itself, on the site's own servers. That means it follows your account to every computer and browser where you are signed in, with no sync service and no account of its own. On a phone, or in a browser without the extension, archived chats simply show " ^archived" at the end of the title.
+The archive state is kept on the site's own servers, so it follows your account to every computer and browser where you are signed in, with no sync service and no account of its own. On Claude that is Claude's own archive, so archived chats are also hidden in the Claude desktop and phone apps. On Gemini and DeepSeek it is the chat title: on a phone, or in a browser without the extension, archived chats there show " ^archived" at the end of the title.
 
 ## What it does
 
 - **Archive from the chat's own menu:** an Archive item next to Rename and Delete in the sidebar menu, on claude.ai, gemini.google.com and chat.deepseek.com.
-- **Show or hide archived chats:** an eye button at the top of the sidebar. Shown archived chats are greyed out so you can tell them apart.
-- **Unarchive:** removes the suffix and puts the chat back in the normal list.
+- **Show or hide archived chats:** an eye button at the top of the sidebar. Shown archived chats are greyed out so you can tell them apart. On Claude the eye switches Claude's own sidebar filter between Active and All.
+- **Unarchive:** puts the chat back in the normal list.
 - **Bulk archive on DeepSeek:** archive or unarchive several chats at once from DeepSeek's multi-select bar.
-- **Claude Code and Cowork sessions:** sessions in Claude's sidebar can be archived too.
-- **Works with the site's own Rename:** renaming a chat by hand keeps working, and adding or removing " ^archived" yourself archives or unarchives it.
+- **Claude sessions, projects and scheduled tasks:** Claude Code and Cowork sessions and projects use Claude's own Archive. Chats on a project's page get an Archive item too, and a scheduled task is archived together with all its runs.
+- **Works with the site's own Rename:** renaming a chat by hand keeps working. On Gemini and DeepSeek, adding or removing " ^archived" yourself archives or unarchives it.
 - **23 languages:** menu labels follow the site's language: English, Swedish, Danish, Norwegian, Finnish, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Czech, Russian, Ukrainian, Turkish, Japanese, Korean, Chinese (Simplified and Traditional), Arabic, Hindi and Indonesian.
 
 ## Installing it
@@ -70,19 +70,19 @@ There is no build step: the files in the repo are the extension.
 ## Using it
 
 1. Open claude.ai, gemini.google.com or chat.deepseek.com and sign in.
-2. Open a chat's menu in the sidebar and pick Archive. The chat disappears from the list.
+2. Open a chat's menu in the sidebar and pick Archive (on Claude, that's Claude's own Archive item). The chat disappears from the list.
 3. Click the eye button at the top of the sidebar to show archived chats. Click it again to hide them.
 4. To bring a chat back, open its menu and pick Unarchive.
 
 ## Privacy
 
-No account, no analytics, no tracking, no remote code. The extension only runs on the three chat sites and only talks to the site you are on, with your normal login, to read your chat list and rename a chat. It stores one setting per site: whether archived chats are shown. The details, site by site, are in [PRIVACY.md](PRIVACY.md).
+No account, no analytics, no tracking, no remote code. The extension only runs on the three chat sites and only talks to the site you are on, with your normal login, to read your chat list and archive or rename a chat. It stores one setting per site: whether archived chats are shown. The details, site by site, are in [PRIVACY.md](PRIVACY.md).
 
 ## How it works
 
-- `core.js` has the shared logic: the suffix, the eye button, the labels and the handling of the site's own Rename field.
+- `core.js` has the shared logic: the suffix (Gemini and DeepSeek), the eye button, the labels and the handling of the site's own Rename field.
 - `claude.js`, `gemini.js` and `deepseek.js` adapt it to each site's sidebar and menus.
-- `claude-page.js` and `deepseek-page.js` run in the page itself, so renames are plain same-origin requests to the site's own API. They talk to the extension only through `window.postMessage` on the same origin.
+- `claude-page.js` and `deepseek-page.js` run in the page itself, so renames and archive requests are plain same-origin requests to the site's own API. They talk to the extension only through `window.postMessage` on the same origin.
 - On Gemini the extension uses Gemini's own Rename dialog and makes no requests of its own.
 
 ## Exporting chats
