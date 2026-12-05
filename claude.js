@@ -34,10 +34,10 @@
   const triggerRuns = new Map();   // trig_... -> [session id]
 
   // Archiving on Claude is Claude's own: it works the same in the desktop app and on the phone.
-  // A chat or session counts as archived when Claude has it archived, or (older chats from
-  // before the switch) when its title still ends in " ^archived".
+  // Only Claude's archive counts. Titles are never changed: chats archived before the switch
+  // keep " ^archived" in their name, but it no longer means anything here.
   const nativeArchived = new Set(); // chat uuids and session ids Claude has archived
-  const isArchivedId = (id, title) => nativeArchived.has(id) || A.isArchivedTitle(title);
+  const isArchivedId = id => nativeArchived.has(id);
 
   function idOf(link) {
     const href = link.getAttribute('href') ?? '';
@@ -94,7 +94,7 @@
   function triggerTitle(link, trig) {
     const name = (link.textContent ?? '').trim();
     const runs = triggerRuns.get(trig) ?? [];
-    const archived = runs.length > 0 && runs.every(r => isArchivedId(r, sessionTitles.get(r)));
+    const archived = runs.length > 0 && runs.every(isArchivedId);
     return archived ? A.withSuffix(name) : name;
   }
 
@@ -130,7 +130,18 @@
   }
 
   // Largest ancestor that still holds only this one chat link (the whole row, 3-dot button included).
+  // rowOf climbs the DOM and reads computed styles; it runs for every link on every render,
+  // so remember each link's row while it still holds that link.
+  const rowCache = new WeakMap();
   function rowOf(link) {
+    const known = rowCache.get(link);
+    if (known?.isConnected && known.contains(link)) return known;
+    const row = findRow(link);
+    if (row) rowCache.set(link, row);
+    return row;
+  }
+
+  function findRow(link) {
     // A pinned project's sidebar group, its chats included when it's expanded.
     if (link.matches(PROJ_SIDE_SEL)) return link.closest('li[data-box^="box:project:"]') ?? link.parentElement;
     if (link.matches(TRIG_CARD_SEL)) return link.closest('li') ?? cardRowOf(link);
@@ -151,7 +162,8 @@
     const id = idOf(link);
     if (!id) return null;
     const title = titleOf(link);
-    const shown = nativeArchived.has(id) && !A.isArchivedTitle(title) ? A.withSuffix(title) : title;
+    const base = A.cleanTitle(title);
+    const shown = nativeArchived.has(id) ? A.withSuffix(base) : base;
     return { id, title: shown, row: rowOf(link) };
   }
 
@@ -282,9 +294,8 @@
   }
 
   // A chat in a menu without Claude's own Archive item (project-page rows): archive it the
-  // way Claude's item does. Unarchiving a chat from before the switch also drops the suffix.
+  // way Claude's item does.
   async function setChatArchived(ctl, chat, want) {
-    const title = chat.title;
     want ? nativeArchived.add(chat.id) : nativeArchived.delete(chat.id);
     ctl.render();
     try {
@@ -293,10 +304,7 @@
       console.error('[AI Chat Archive] archive failed, reverting:', err.message);
       want ? nativeArchived.delete(chat.id) : nativeArchived.add(chat.id);
       ctl.render();
-      return;
     }
-    const plain = linksFor(chat.id).filter(showsTitle).map(titleOf)[0] ?? title;
-    if (!want && A.isArchivedTitle(plain)) setArchived(ctl, { ...chat, title: plain }, false);
   }
 
   // A scheduled task: archive or unarchive every run of it.
@@ -306,13 +314,9 @@
     ctl.remember(task.id, want ? A.withSuffix(ctl.nameOf(task)) : A.cleanTitle(ctl.nameOf(task)));
     ctl.render();
     await Promise.allSettled(runs.map(async id => {
-      const title = sessionTitles.get(id) ?? '';
-      if (nativeArchived.has(id) !== want) {
-        await call('ARCHIVE_SESSION', { id, archived: want });
-        want ? nativeArchived.add(id) : nativeArchived.delete(id);
-      }
-      // A run from before the switch: unarchiving also takes the old suffix off.
-      if (!want && A.isArchivedTitle(title)) await setArchived(ctl, { id, title, row: null }, false);
+      if (nativeArchived.has(id) === want) return;
+      await call('ARCHIVE_SESSION', { id, archived: want });
+      want ? nativeArchived.add(id) : nativeArchived.delete(id);
     }));
     ctl.names.delete(task.id);
     ctl.render();
@@ -702,20 +706,14 @@
   const COPY_LINK_SEL = '[data-testid="copy-chat-link-trigger"]';
   const find = (node, sel) => (node.matches?.(sel) ? node : node.querySelector?.(sel));
 
-  // Under Claude's own Archive/Unarchive: Export (merged build only). Unarchiving a chat from
-  // before the switch also takes " ^archived" off its title.
+  // Under Claude's own Archive/Unarchive: Export (merged build only).
   function decorateNativeItem(native, ctl) {
     const chat = menuChat();
     if (!chat || isProject(chat.id) || isTrigger(chat.id)) return;
     lastMenuChat = chat;
     if (native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
       native.dataset.aaHooked = '1';
-      native.addEventListener('click', () => {
-        nativeArchived.delete(chat.id);
-        const name = ctl.nameOf({ ...chat, title: titleOf(linksFor(chat.id)[0] ?? document.createElement('a')) || chat.title });
-        if (A.isArchivedTitle(name)) setArchived(ctl, { ...chat, title: name }, false);
-        ctl.render();
-      });
+      native.addEventListener('click', () => { nativeArchived.delete(chat.id); ctl.render(); });
     } else if (!native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
       native.dataset.aaHooked = '1';
       native.addEventListener('click', () => { nativeArchived.add(chat.id); ctl.render(); });
@@ -764,7 +762,10 @@
         realTitle: id => titleOverrides.get(id)?.name ?? null,
         save: (id, title) => setArchived(ctl, chats().find(c => c.id === id) ?? { id, title, row: null }, null, title),
       });
-      syncNames(ctl);
+      // The chat and session lists wait until the page has drawn itself, so they don't compete
+      // with Claude's own requests while it loads.
+      const idle = globalThis.requestIdleCallback ?? (fn => setTimeout(fn, 1500));
+      idle(() => syncNames(ctl), { timeout: 4000 });
       let last = Date.now();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || Date.now() - last < RESYNC_MS) return;
@@ -774,5 +775,6 @@
     },
   };
 
+  adapter.itemSel = ITEM_SEL;
   new A.Controller(adapter).start();
 })();

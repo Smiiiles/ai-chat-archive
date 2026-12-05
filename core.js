@@ -303,9 +303,16 @@
       });
 
       new MutationObserver(muts => {
+        // Only nodes that bring chat rows need the immediate pass (adapter.itemSel, when given);
+        // everything else waits for the debounced render. Page loads add thousands of nodes.
+        const sel = this.adapter.itemSel;
         let added = false;
         for (const m of muts) {
-          for (const n of m.addedNodes) if (n.nodeType === 1) { added = true; this.adapter.onAdded?.(n, this); }
+          for (const n of m.addedNodes) {
+            if (n.nodeType !== 1) continue;
+            this.adapter.onAdded?.(n, this);
+            if (!added && (!sel || n.matches(sel) || n.querySelector(sel))) added = true;
+          }
         }
         // Rows the site re-creates come back visible. Re-hide them right here, before the next
         // paint, instead of waiting for the debounced render (that gap is a visible flash).
