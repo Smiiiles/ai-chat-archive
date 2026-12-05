@@ -37,6 +37,8 @@
 /* Gemini: hovering never brightens the eye, it keeps its off/on level. */
 .aa-eye-gem:hover svg { opacity: var(--aa-eye-off); }
 .aa-eye-gem[data-aa-show="true"]:hover svg { opacity: var(--aa-eye-on); }
+/* Gemini light theme: the dark-theme levels are too faint on white. */
+body.light-theme .aa-eye-gem { --aa-eye-off: 0.5; --aa-eye-on: 0.85; }
 
 /* Gemini: hide the native Rename dialog while an archive/unarchive runs in the background. */
 body.aa-busy .cdk-overlay-container { visibility: hidden !important; }
