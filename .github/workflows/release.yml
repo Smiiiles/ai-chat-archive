@@ -60,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$GITHUB_REF_NAME
-          (cd dist && ls) | xargs .github/release-notes.sh "$tag" > "$RUNNER_TEMP/notes.md"
+          (cd dist && ls) | xargs .github/release-notes.sh "$tag" --assets > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
