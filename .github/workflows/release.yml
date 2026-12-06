@@ -39,6 +39,7 @@ jobs:
             echo "::error::tag is $GITHUB_REF_NAME but manifest.json says $v"
             exit 1
           fi
+          .github/release-notes.sh "$v" > "$RUNNER_TEMP/notes.md"
 
       - name: Lint
         run: npx --yes web-ext lint --ignore-files ".git/**" "store/**"
@@ -61,8 +62,9 @@ jobs:
           tag=$GITHUB_REF_NAME
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$tag" dist/* --title "$tag" --verify-tag --generate-notes
+            gh release create "$tag" dist/* --title "$tag" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
       - name: Chrome Web Store
