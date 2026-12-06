@@ -380,11 +380,16 @@
       for (const chat of this.adapter.chats()) {
         if (!chat.row) continue;
         const archived = this.isArchived(chat);
-        if (archived && !this.show) chat.row.style.setProperty('display', 'none', 'important');
+        // adapter.siteFilters(chat): 'list' where the site already shows or hides archived rows
+        // itself (Claude's sidebar), 'page' where it does and greying is pointless too (Claude's
+        // Recents page and its Archived tab). There we never hide.
+        const site = this.adapter.siteFilters?.(chat);
+        const dim = archived && this.show && site !== 'page';
+        if (archived && !this.show && !site) chat.row.style.setProperty('display', 'none', 'important');
         else chat.row.style.removeProperty('display');
-        chat.row.classList.toggle('aa-row-archived', archived && this.show);
+        chat.row.classList.toggle('aa-row-archived', dim);
         // Sites may rewrite className on re-render; an attribute they never set survives that.
-        chat.row.toggleAttribute('data-aa-archived', archived && this.show);
+        chat.row.toggleAttribute('data-aa-archived', dim);
       }
     }
   }

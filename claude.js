@@ -37,6 +37,7 @@
   // Only Claude's archive counts. Titles are never changed: chats archived before the switch
   // keep " ^archived" in their name, but it no longer means anything here.
   const nativeArchived = new Set(); // chat uuids and session ids Claude has archived
+  let liveCtl = null;
   const isArchivedId = id => nativeArchived.has(id);
 
   function idOf(link) {
@@ -69,6 +70,12 @@
   window.addEventListener('message', e => {
     const m = e.data;
     if (e.source !== window || e.origin !== location.origin || m?.source !== 'AIA_PAGE') return;
+    // Archived chats that just came in with Claude's own list: grey them right away.
+    if (m.type === 'ARCHIVED_SEEN' && Array.isArray(m.ids)) {
+      for (const id of m.ids) if (typeof id === 'string') nativeArchived.add(id);
+      liveCtl?.render();
+      return;
+    }
     const p = pending.get(m.requestId);
     if (!p) return;
     pending.delete(m.requestId);
@@ -351,9 +358,9 @@
     }
   }
 
-  async function syncNames(ctl) {
+  async function syncNames(ctl, withArchived = true) {
     syncSessions(ctl);
-    syncArchived(ctl);
+    if (withArchived) syncArchived(ctl);
     try {
       const listing = await call('LIST');
       // Drop an override once the server has clearly moved on (renamed elsewhere, or our rename was lost).
@@ -388,36 +395,21 @@
       ?? buttons.find(b => /^filter/i.test(b.getAttribute('aria-label') ?? ''));
   }
 
-  const closeMenus = () => document.querySelectorAll('[role="menu"]').forEach(m =>
-    m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })));
-
-  // Opens the filter menu out of sight, picks Status > Active (0) or All (2), closes it.
+  // Claude's menus ignore clicks sent from the extension's own world, so the page-world bridge
+  // (claude-page.js) opens the filter menu out of sight and picks Status > Active or All.
   async function setNativeStatus(show) {
-    const button = filterButton();
-    if (!button) return false;
+    if (!filterButton()) return false;
     statusHeldUntil = Date.now() + STATUS_HOLD_MS;
-    document.body.classList.add('aa-busy-menu');
     try {
       // Let the eye's own click finish first: a menu opened during it counts that click as
       // "outside" and closes again at once.
       await new Promise(r => setTimeout(r, 60));
-      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      button.click();
-      const status = await A.waitFor(() => document.querySelector('[role="menu"] [role="menuitem"][aria-haspopup="menu"]'), 2000);
-      status.click();
-      const radios = await A.waitFor(() => {
-        const r = [...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitemradio"]');
-        return r?.length === 3 ? r : null;
-      }, 2000);
-      radios[show ? 2 : 0].click();
-      return true;
+      const r = await call('STATUS', { show });
+      if (!r?.ok) console.warn(`[AI Chat Archive] could not switch the sidebar filter: ${r?.step}, status is ${r?.status}`);
+      return !!r?.ok;
     } catch (err) {
       console.warn('[AI Chat Archive] could not switch the sidebar filter:', err.message);
       return false;
-    } finally {
-      await new Promise(r => setTimeout(r, 150));
-      closeMenus();
-      document.body.classList.remove('aa-busy-menu');
     }
   }
 
@@ -595,7 +587,7 @@
   // { anchor, where, sample, place }: where the eye goes and an icon button to clone.
   function pageEyeTarget() {
     const path = location.pathname;
-    const onChats = /^\/chats\/?$/.test(path);
+    const onChats = onRecents();
     const onProject = /^\/project\/[^/]+/.test(path);
     if (!onChats && !onProject) return null;
     if (onProject) {
@@ -711,12 +703,23 @@
     const chat = menuChat();
     if (!chat || isProject(chat.id) || isTrigger(chat.id)) return;
     lastMenuChat = chat;
+    // Recents page with the eye on: Claude takes this archived chat for an active one, so its
+    // menu offers Archive. Ours (Unarchive) takes its place.
+    if (!native.matches(UNARCHIVE_SEL) && !isSession(chat.id) && nativeArchived.has(chat.id)) {
+      native.style.setProperty('display', 'none', 'important');
+      native.setAttribute('aria-hidden', 'true');
+      injectMenuItem(native, ctl, { sample: native, chat });
+      return;
+    }
     if (native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
       native.dataset.aaHooked = '1';
       native.addEventListener('click', () => { nativeArchived.delete(chat.id); ctl.render(); });
     } else if (!native.matches(UNARCHIVE_SEL) && !native.dataset.aaHooked) {
       native.dataset.aaHooked = '1';
-      native.addEventListener('click', () => { nativeArchived.add(chat.id); ctl.render(); });
+      native.addEventListener('click', () => {
+        nativeArchived.add(chat.id);
+        ctl.render(); // claude-page.js loads the list again, so with the eye on it stays, greyed
+      });
     }
     if (isSession(chat.id)) return;
     A.addExportItem(native, {
@@ -727,12 +730,19 @@
     });
   }
 
+  // Recents page: its Active tab (no surface) and its Archived tab.
+  const recentsSurface = () => (/^\/chats\/?$/.test(location.pathname)
+    ? new URLSearchParams(location.search).get('surface') ?? 'active' : null);
+  const onRecents = () => recentsSurface() === 'active';
+
   // ---- Wire up ----
   const adapter = {
     storageKey: 'aa_show_claude',
     legacyKey: 'cla_show_archived',
     chats,
     syncUi(ctl) { followNativeStatus(ctl); syncEye(ctl); syncPageEye(ctl); applyTitles(); },
+    // Claude's own Archived tab lists only archived chats: never hide or grey them there.
+    siteFilters: chat => (recentsSurface() === 'archived' && chat.row.closest('main') ? 'page' : null),
     setShow: show => setNativeStatus(show),
     onAdded(node, ctl) {
       const native = find(node, NATIVE_ITEM_SEL);
@@ -753,7 +763,16 @@
       }
     },
     async start(ctl) {
+      liveCtl = ctl;
+      // Showing or hiding the sidebar only flips data-collapsed: no nodes are added, so the main
+      // observer misses it and the page-header eye would not appear or go.
+      new MutationObserver(() => { ctl.schedule(); setTimeout(() => ctl.render(), 400); })
+        .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-collapsed'] });
       followNativeStatus(ctl);
+      // Grey what the page has already seen, then fetch the whole archive at once instead of
+      // waiting for the page to go idle.
+      call('SEEN').then(ids => { for (const id of ids ?? []) nativeArchived.add(id); ctl.render(); }).catch(() => {});
+      syncArchived(ctl);
       watchTooltips();
       trackSidebarHover();
       A.watchNativeRename({
@@ -765,7 +784,7 @@
       // The chat and session lists wait until the page has drawn itself, so they don't compete
       // with Claude's own requests while it loads.
       const idle = globalThis.requestIdleCallback ?? (fn => setTimeout(fn, 1500));
-      idle(() => syncNames(ctl), { timeout: 4000 });
+      idle(() => syncNames(ctl, false), { timeout: 4000 });
       let last = Date.now();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || Date.now() - last < RESYNC_MS) return;

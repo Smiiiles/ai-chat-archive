@@ -11,7 +11,8 @@
   // /v1/ (sessions) only needs the public API version header.
   const V1_HEADERS = { 'anthropic-version': '2023-06-01' };
   const JSON_HEADERS = { 'Content-Type': 'application/json' };
-  // Keep the browser's own fetch from before the page loads, so the site's wrappers stay out of it.
+  // Keep the browser's own fetch from before the page loads, so the site's wrappers (and ours
+  // below) stay out of the extension's own requests.
   const nativeFetch = window.fetch;
   const api = (url, init) => nativeFetch.call(window, url, init);
 
@@ -268,7 +269,147 @@
     throw new Error(failure);
   }
 
+  // Claude's sidebar filter (Status: Active / Archived / All). Its menu only reacts to events
+  // sent from the page's own world, so the eye's switch runs here.
+  const statusNow = () => {
+    try { return localStorage.getItem('dframe-store')?.match(/"recentsStatusFilter":"(\w+)"/)?.[1] ?? null; } catch { return null; }
+  };
+  const waitFor = (fn, ms) => new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const tick = () => {
+      const v = fn();
+      if (v) return resolve(v);
+      if (Date.now() - t0 > ms) return reject(new Error('timeout'));
+      setTimeout(tick, 40);
+    };
+    tick();
+  });
+  const closeMenus = () => document.querySelectorAll('[role="menu"]').forEach(m =>
+    m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })));
+
+  async function setStatus(show) {
+    const want = show ? 'all' : 'active';
+    if (statusNow() === want) { await refreshRecents(); return { ok: true, status: want }; }
+    // data-list-filter isn't on every page (/new has none); the English label is the fallback.
+    const button = document.querySelector('nav button[data-list-filter], aside button[data-list-filter]')
+      ?? [...document.querySelectorAll('nav button[aria-haspopup="menu"], aside button[aria-haspopup="menu"]')]
+        .find(b => /^filter/i.test(b.getAttribute('aria-label') ?? ''));
+    if (!button) return { ok: false, step: 'no filter button', status: statusNow() };
+    let step = 'open filter menu';
+    document.body.classList.add('aa-busy-menu');
+    try {
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      button.click();
+      const sub = await waitFor(() => document.querySelector('[role="menu"] [role="menuitem"][aria-haspopup="menu"]'), 2000);
+      step = 'open Status';
+      sub.click();
+      const radios = await waitFor(() => {
+        const r = [...document.querySelectorAll('[role="menu"]')].at(-1)?.querySelectorAll('[role="menuitemradio"]');
+        return r?.length === 3 ? r : null;
+      }, 2000);
+      step = 'pick ' + want;
+      radios[show ? 2 : 0].click();
+      await waitFor(() => statusNow() === want, 1000);
+      await refreshRecents();
+      return { ok: true, status: want };
+    } catch {
+      return { ok: false, step, status: statusNow() };
+    } finally {
+      await sleep(150);
+      closeMenus();
+      // Keep the menus out of sight until their closing animation is over.
+      await waitFor(() => !document.querySelector('[role="menu"]'), 1500).catch(() => {});
+      document.body.classList.remove('aa-busy-menu');
+    }
+  }
+
+  // While the filter is on All (the eye on), Claude's list of recent chats (shared by the
+  // sidebar and the Recents page) is asked for without archived=false, and the archived chats
+  // in the answer are passed on as active: Claude's Active tab drops archived chats on its own
+  // side. claude.js greys them. Only that one request is changed (Claude's own Archive requests
+  // are only noticed, to load the list again); nothing is kept or sent anywhere, apart from which
+  // chats came back archived, which goes to claude.js for greying.
+  const seenArchived = new Set();
+
+  function recentsListUrl(url) {
+    if (!url?.includes('/chat_conversations_v2?') || statusNow() === 'active') return null;
+    const u = new URL(url, location.origin);
+    if (u.searchParams.get('archived') !== 'false' || u.searchParams.has('starred')) return null;
+    u.searchParams.delete('archived');
+    return u.toString();
+  }
+
+  // Claude's own Archive: PUT .../chat_conversations/{id} with is_archived true. Claude drops the
+  // chat from its cached list at once; with the eye on it belongs there, greyed, so load the list
+  // again right away and once more when the server has answered.
+  function isArchiveRequest(url, input, init) {
+    const method = (init?.method ?? (typeof input === 'object' ? input?.method : null) ?? 'GET').toUpperCase();
+    return method === 'PUT' && /\/chat_conversations\/[0-9a-f-]{36}(?:\?|$)/.test(url ?? '')
+      && typeof init?.body === 'string' && /"is_archived"\s*:\s*true/.test(init.body);
+  }
+
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
+    if (statusNow() !== 'active' && isArchiveRequest(url, input, init)) {
+      const sent = nativeFetch.apply(this, arguments);
+      setTimeout(refreshRecents, 0);
+      sent.then(() => refreshRecents(), () => {});
+      return sent;
+    }
+    const swapped = recentsListUrl(url);
+    if (!swapped) return nativeFetch.apply(this, arguments);
+    const req = typeof input === 'object' && !(input instanceof URL) ? new Request(swapped, input) : swapped;
+    return nativeFetch.call(window, req, init).then(async res => {
+      if (!res.ok) return res;
+      try {
+        const data = await res.clone().json();
+        const list = Array.isArray(data) ? data : data?.data;
+        if (!Array.isArray(list)) return res;
+        const ids = [];
+        for (const c of list) {
+          if (!c?.is_archived) continue;
+          c.is_archived = false;
+          if (typeof c.uuid === 'string') { ids.push(c.uuid); seenArchived.add(c.uuid); }
+        }
+        if (ids.length) window.postMessage({ source: 'AIA_PAGE', type: 'ARCHIVED_SEEN', ids }, location.origin);
+        return new Response(JSON.stringify(data), {
+          status: res.status, statusText: res.statusText,
+          headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' },
+        });
+      } catch { return res; }
+    });
+  };
+
+  // Claude's own data cache (React Query), found through React's fiber tree: refetching the
+  // recent-chats list takes the archived chats in or out without reloading the page.
+  let queryClient = null;
+  function findQueryClient() {
+    if (queryClient) return queryClient;
+    const el = document.getElementById('root') ?? document.body;
+    const key = Object.keys(el).find(k => k.startsWith('__reactContainer$'));
+    let fiber = key && el[key];
+    if (fiber?.stateNode?.current) fiber = fiber.stateNode.current;
+    const stack = [fiber];
+    for (let n = 0; stack.length && n < 20000; n++) {
+      const f = stack.pop();
+      if (!f) continue;
+      const c = f.memoizedProps?.client;
+      if (typeof c?.refetchQueries === 'function' && typeof c?.getQueryCache === 'function') return (queryClient = c);
+      if (f.sibling) stack.push(f.sibling);
+      if (f.child) stack.push(f.child);
+    }
+    return null;
+  }
+  const isRecentList = q => q.queryKey?.[0] === 'chat_conversation_list' && q.queryKey?.[2] === 'infinite'
+    && q.queryKey?.[3]?.archived === false && !q.queryKey?.[3]?.starred;
+
+  async function refreshRecents() {
+    try { await findQueryClient()?.refetchQueries({ predicate: isRecentList }); } catch { /* next load has it */ }
+  }
+
   const handlers = {
+    STATUS: m => setStatus(m.show),
+    SEEN: () => [...seenArchived],
     LIST: () => listChats(),
     SESSIONS: () => listTaskSessions(),
     ARCHIVED: () => listArchived(),
