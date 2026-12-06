@@ -94,10 +94,6 @@ This extension only archives. For exporting chats to PDF, Word, Markdown and mor
 - Built for my own setup and fixed when I have time. Issues and pull requests are welcome. If something breaks, say which site and browser, and include the browser console log (the lines starting with `[AI Chat Archive]`). That helps a lot when trying to reproduce it.
 - The sites change their layout now and then. When one does, the archive button or the eye can go missing until the extension is updated.
 
-## Changelog
-
-Every release is listed in [CHANGELOG.md](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get started. Everyone taking part in the project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
