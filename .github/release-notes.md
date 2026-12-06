@@ -24,10 +24,6 @@ Works on claude.ai, gemini.google.com and chat.deepseek.com.
 
 ## Files
 
-| File | What it is |
-| --- | --- |
-| `ai-chat-archive.zip` | The extension, ready to load unpacked in Chromium browsers. In Firefox it only loads as a temporary add-on, so use the store there |
-| `SHA256SUMS` | SHA-256 checksum of the zip. Check it with `sha256sum -c SHA256SUMS` |
-| Source code (zip, tar.gz) | The repo at this version, including store screenshots |
+$FILES
 
 **Full changelog:** [CHANGELOG.md](https://github.com/Smiiiles/ai-chat-archive/blob/main/CHANGELOG.md)

@@ -39,7 +39,7 @@ jobs:
             echo "::error::tag is $GITHUB_REF_NAME but manifest.json says $v"
             exit 1
           fi
-          .github/release-notes.sh "$v" > "$RUNNER_TEMP/notes.md"
+          .github/release-notes.sh "$v" > /dev/null
 
       - name: Lint
         run: npx --yes web-ext lint --ignore-files ".git/**" "store/**"
@@ -60,6 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$GITHUB_REF_NAME
+          (cd dist && ls) | xargs .github/release-notes.sh "$tag" > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
