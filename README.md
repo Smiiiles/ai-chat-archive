@@ -20,8 +20,11 @@
 A free browser extension for Chrome, Edge, Firefox and other Chromium browsers that adds archiving to Claude, Gemini and DeepSeek. Archived chats disappear from the sidebar without being deleted, and one click in the sidebar shows them again. On Claude it uses Claude's own archive; on Gemini and DeepSeek, which have none, archived chats get " ^archived" at the end of their title. Everything happens in your browser, between you and the chat site.
 
 <p align="center">
+  <img src="store/1-claude-menu.png" width="49%" alt="Archiving a chat from its menu on Claude">
   <img src="store/2-claude-show-archived.png" width="49%" alt="Claude sidebar with archived chats shown greyed out">
   <img src="store/4-deepseek-bulk.png" width="49%" alt="Archiving several DeepSeek chats at once">
+  <img src="store/5-deepseek-show-archived.png" width="49%" alt="DeepSeek sidebar with archived chats shown greyed out">
+  <img src="store/3-gemini.png" width="49%" alt="Archiving a chat from its menu on Gemini">
 </p>
 
 ## Why this exists
