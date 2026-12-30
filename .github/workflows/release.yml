@@ -10,27 +10,21 @@ on:
         description: "Stores to publish to"
         default: "chrome edge firefox"
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+permissions: {}
+
+# Each store is its own job and gets only its own keys. Jobs run on separate machines, so no other step can read them.
+env:
+  IGNORE: ".git/** .github/** store/** *.md icons/*.svg export-button.js"
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    env:
-      IGNORE: ".git/** .github/** store/** *.md icons/*.svg export-button.js"
-      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
-      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-      CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
-      CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
-      CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
-      CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
-      EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
-      EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
-      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Tag matches manifest version
         run: |
@@ -41,17 +35,40 @@ jobs:
           fi
           .github/release-notes.sh "$v" > /dev/null
 
+      - run: npm ci --ignore-scripts --prefix .github/web-ext
+
       - name: Lint
-        run: npx --yes web-ext lint --ignore-files ".git/**" "store/**"
+        run: .github/web-ext/node_modules/.bin/web-ext lint --ignore-files ".git/**" ".github/**" "store/**"
 
       - name: Build zip
         run: |
           set -f
           # shellcheck disable=SC2086
-          npx --yes web-ext build -o -a dist -n ai-chat-archive.zip --ignore-files $IGNORE
+          .github/web-ext/node_modules/.bin/web-ext build -o -a dist -n ai-chat-archive.zip --ignore-files $IGNORE
           (cd dist && sha256sum -- ai-chat-archive.zip > SHA256SUMS)
 
-      - uses: actions/attest-build-provenance@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dist
+          path: dist
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
 
@@ -68,29 +85,67 @@ jobs:
             gh release create "$tag" dist/* --title "$tag" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
+  chrome:
+    needs: release
+    if: github.event_name == 'push' || contains(inputs.stores, 'chrome')
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYS: ${{ secrets.CHROME_REFRESH_TOKEN != '' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
       - name: Chrome Web Store
-        if: env.CHROME_REFRESH_TOKEN != '' && (github.event_name == 'push' || contains(inputs.stores, 'chrome'))
-        uses: wdzeng/chrome-extension@v2
+        if: env.HAS_KEYS == 'true'
+        uses: wdzeng/chrome-extension@37f4f9cdc664959bafef36b1f4da03dec5141620 # v2.0.0
         with:
           extension-id: gponhjigfaonjejhcnbnpnikmenlngcf
-          publisher-id: ${{ env.CHROME_PUBLISHER_ID }}
+          publisher-id: ${{ secrets.CHROME_PUBLISHER_ID }}
           zip-path: dist/ai-chat-archive.zip
-          client-id: ${{ env.CHROME_CLIENT_ID }}
-          client-secret: ${{ env.CHROME_CLIENT_SECRET }}
-          refresh-token: ${{ env.CHROME_REFRESH_TOKEN }}
+          client-id: ${{ secrets.CHROME_CLIENT_ID }}
+          client-secret: ${{ secrets.CHROME_CLIENT_SECRET }}
+          refresh-token: ${{ secrets.CHROME_REFRESH_TOKEN }}
 
-      - name: Edge Add-ons
-        if: env.EDGE_API_KEY != '' && (github.event_name == 'push' || contains(inputs.stores, 'edge'))
-        uses: wdzeng/edge-addon@v2
+  edge:
+    needs: release
+    if: github.event_name == 'push' || contains(inputs.stores, 'edge')
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYS: ${{ secrets.EDGE_API_KEY != '' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          product-id: ${{ env.EDGE_PRODUCT_ID }}
+          name: dist
+          path: dist
+      - name: Edge Add-ons
+        if: env.HAS_KEYS == 'true'
+        uses: wdzeng/edge-addon@9881f57720358040d079eaa06a4596dc9c273eb6 # v2.1.1
+        with:
+          product-id: ${{ secrets.EDGE_PRODUCT_ID }}
           zip-path: dist/ai-chat-archive.zip
-          client-id: ${{ env.EDGE_CLIENT_ID }}
-          api-key: ${{ env.EDGE_API_KEY }}
+          client-id: ${{ secrets.EDGE_CLIENT_ID }}
+          api-key: ${{ secrets.EDGE_API_KEY }}
 
+  firefox:
+    needs: release
+    if: github.event_name == 'push' || contains(inputs.stores, 'firefox')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HAS_KEYS: ${{ secrets.AMO_JWT_SECRET != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --prefix .github/web-ext
       - name: Firefox Add-ons
-        if: env.AMO_JWT_SECRET != '' && (github.event_name == 'push' || contains(inputs.stores, 'firefox'))
+        if: env.HAS_KEYS == 'true'
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           set -f
           # shellcheck disable=SC2086
-          npx --yes web-ext sign --channel listed --approval-timeout 0 --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --ignore-files $IGNORE
+          .github/web-ext/node_modules/.bin/web-ext sign --channel listed --approval-timeout 0 --ignore-files $IGNORE
