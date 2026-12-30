@@ -12,5 +12,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - run: npx --yes web-ext lint --ignore-files ".git/**" "store/**"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --prefix .github/web-ext
+      - run: .github/web-ext/node_modules/.bin/web-ext lint --ignore-files ".git/**" ".github/**" "store/**"
+      # Fails on unlocked actions, keys a step doesn't need and too broad permissions
+      - run: pipx run zizmor==1.34.0 --offline .github/workflows
